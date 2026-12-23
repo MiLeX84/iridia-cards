@@ -307,6 +307,7 @@ A page title or greeting, a few key values, and alerts that only show when they 
 | `title` | Title. Empty: a greeting for the time of day. | text |  |
 | `values` | Values. | list, see below |  |
 | `alerts` | Alerts. | list, see below |  |
+| `sort_alerts` | Order of the alerts. | `level`, `list`, `newest` | `level` |
 | `all_good` | Text without alerts. For example: All is well. | text |  |
 
 ### Flags
@@ -352,7 +353,7 @@ A page title or greeting, a few key values, and alerts that only show when they 
 | `below` | Shows below. | number |  |
 | `state` | Shows at exactly this state. In YAML also a list of states. | text |  |
 | `state_not` | Shows at any state but this. In YAML also a list of states. | text |  |
-| `important` | Important. Comes first, and also shows when the entity is offline. | `true` or `false` | `false` |
+| `level` | Level. Sets the order and the colour. Critical also shows when the entity is offline. Automatic: smoke, gas and leaks are critical, the rest are warnings. | `auto`, `critical`, `warning`, `info` | `auto` |
 | `tap_action` | Tap. | action |  |
 
 ## iridia-flow

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { flows, watts } from "../src/cards/flow";
-import { greeting } from "../src/cards/glance";
+import { greeting, levelOf, sortAlerts } from "../src/cards/glance";
 import { fillRoom, popupOf, roomPopup, shortName } from "../src/cards/rooms";
 import { heat } from "../src/cards/weather";
 import { canTap, tappable, type Tappable } from "../src/core/actions";
@@ -270,6 +270,35 @@ describe("rules, colours and values", () => {
       "cover.d": ["open"],
     });
     expect(Object.values(h.states).map(isActive)).toEqual([true, false, false, true]);
+  });
+});
+
+describe("alerts", () => {
+  const h = fakeHass({
+    "binary_sensor.door": ["on", { device_class: "door" }],
+    "binary_sensor.leak": ["on", { device_class: "moisture" }],
+    "sensor.soil": ["10", { device_class: "moisture" }],
+    "sensor.bin": ["today"],
+  });
+  h.states["sensor.bin"].last_changed = "2026-01-02T00:00:00Z";
+  h.states["binary_sensor.door"].last_changed = "2026-01-01T00:00:00Z";
+  const list = [
+    { entity: "sensor.bin", level: "info" as const },
+    { entity: "binary_sensor.door" },
+    { entity: "sensor.soil" },
+    { entity: "binary_sensor.leak" },
+  ];
+  const order = (by: "level" | "list" | "newest") =>
+    sortAlerts(h, list, by).map((a) => a.entity.split(".")[1]);
+  it("takes the level that was chosen, else one that suits the sensor", () => {
+    expect(list.map((a) => levelOf(h, a))).toEqual(["info", "warning", "warning", "critical"]);
+    expect(levelOf(h, { entity: "binary_sensor.leak", level: "info" })).toBe("info");
+    expect(levelOf(h, { entity: "sensor.bin", important: true })).toBe("critical");
+  });
+  it("sorts by level, by the list or by time", () => {
+    expect(order("level")).toEqual(["leak", "door", "soil", "bin"]);
+    expect(order("list")).toEqual(["bin", "door", "soil", "leak"]);
+    expect(order("newest")).toEqual(["bin", "door", "soil", "leak"]);
   });
 });
 

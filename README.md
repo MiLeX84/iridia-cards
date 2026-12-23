@@ -244,11 +244,14 @@ alerts:
     below: 20
     name: "{entity} low, {value}"
   - entity: binary_sensor.water_leak
-    important: true # first, and also shows when it is offline
+    level: critical # also shows when it is offline
+sort_alerts: level # or list, or newest
 all_good: All is well
 ```
 
-An alert shows only while it is true.
+An alert shows only while it is true. Its `level` is `critical` (red), `warning` (orange) or `info` (blue). Without one, smoke, gas and leak sensors are critical and everything else is a warning. `sort_alerts` puts them by level, in the order of your list, or newest first. `color` changes only the colour.
+
+For a level that rises with the value, write two alerts: one with `below: 20` and `above: 4.9` as a warning, one with `below: 5` as critical.
 
 ### iridia-flow
 

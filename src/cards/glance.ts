@@ -8,10 +8,11 @@ import {
   type CardInfo,
 } from "../core/card";
 import { formatDay, formatTime } from "../core/format";
-import { isUnavailable, nameOf, pick } from "../core/ha";
+import { domainOf, isUnavailable, nameOf, pick, type Hass } from "../core/ha";
 import { shell } from "../core/looks";
 import {
   action,
+  choice,
   colour,
   entity,
   flag,
@@ -31,7 +32,7 @@ interface Item extends Tappable, ValueItem {
   color?: string;
 }
 
-interface Alert extends Tappable {
+export interface Alert extends Tappable {
   entity: string;
   entities?: string[];
   name?: string;
@@ -41,6 +42,8 @@ interface Alert extends Tappable {
   below?: number;
   state?: Rule["state"];
   state_not?: Rule["state_not"];
+  level?: Level | "auto";
+  /** Written before there were levels; the same as `level: critical`. */
   important?: boolean;
 }
 
@@ -48,6 +51,7 @@ interface Config extends BaseConfig {
   values?: (Item | string)[];
   alerts?: (Alert | string)[];
   all_good?: string;
+  sort_alerts: "level" | "list" | "newest";
   greeting: boolean;
   clock: boolean;
   date: boolean;
@@ -80,13 +84,48 @@ const alertOptions: Options = [
     ...o,
     label: `Shows ${o.label.replace("Or: ", "at ").toLowerCase()}`,
   })),
-  {
-    ...flag("important", "Important", false),
-    section: "content",
-    help: "Comes first, and also shows when the entity is offline.",
-  },
+  choice(
+    "level",
+    "Level",
+    [
+      ["auto", "Automatic (by the kind of sensor)"],
+      ["critical", "Critical"],
+      ["warning", "Warning"],
+      ["info", "Info"],
+    ],
+    "auto",
+    {
+      help: "Sets the order and the colour. Critical also shows when the entity is offline. Automatic: smoke, gas and leaks are critical, the rest are warnings.",
+    },
+  ),
   action("tap_action", "Tap"),
 ];
+
+const LEVELS = ["critical", "warning", "info"] as const;
+export type Level = (typeof LEVELS)[number];
+const LEVEL_COLOR: Record<Level, string> = {
+  critical: "var(--ir-alert)",
+  warning: "var(--ir-warn)",
+  info: "var(--ir-cool)",
+};
+const DANGER = new Set(["smoke", "gas", "carbon_monoxide", "moisture", "safety"]);
+
+/** Home Assistant has no level for a sensor, so it comes from the card or the kind of sensor. */
+export function levelOf(hass: Hass | undefined, a: Alert): Level {
+  if (a.level && a.level !== "auto") return a.level;
+  const e = hass?.states[a.entity];
+  const danger =
+    domainOf(a.entity) === "binary_sensor" && DANGER.has(String(e?.attributes.device_class));
+  return a.important || danger ? "critical" : "warning";
+}
+
+/** Alerts that are equal keep the order of the list. */
+export function sortAlerts(hass: Hass | undefined, list: Alert[], by: Config["sort_alerts"]) {
+  if (by === "list") return list;
+  const since = (a: Alert) => Date.parse(hass?.states[a.entity]?.last_changed ?? "") || 0;
+  const rank = (a: Alert) => LEVELS.indexOf(levelOf(hass, a));
+  return [...list].sort((a, b) => (by === "newest" ? since(b) - since(a) : rank(a) - rank(b)));
+}
 
 const ALARM = new Set(["on", "open", "unlocked", "problem", "triggered", "jammed", "home"]);
 
@@ -112,6 +151,16 @@ export class IridiaGlance extends IridiaCard<Config> {
       text("title", "Title", { help: "Empty: a greeting for the time of day." }),
       list("values", "Values", itemOptions, "entity", { subtitle: "name" }),
       list("alerts", "Alerts", alertOptions, "entity", { subtitle: "name" }),
+      choice(
+        "sort_alerts",
+        "Order of the alerts",
+        [
+          ["level", "By level, most serious first"],
+          ["list", "My own order, as in the list"],
+          ["newest", "Newest first"],
+        ],
+        "level",
+      ),
       text("all_good", "Text without alerts", { help: "For example: All is well." }),
       flag("greeting", "Greeting", true, "Used when there is no title."),
       flag("clock", "Clock", false),
@@ -133,9 +182,9 @@ export class IridiaGlance extends IridiaCard<Config> {
 
   protected configured(): void {
     this.values = items<Item>(this.config.values);
-    this.alerts = items<Alert>(this.config.alerts)
-      .flatMap((a) => (a.entities ?? [a.entity]).map((entity) => ({ ...a, entity })))
-      .sort((a, b) => Number(!!b.important) - Number(!!a.important));
+    this.alerts = items<Alert>(this.config.alerts).flatMap((a) =>
+      (a.entities ?? [a.entity]).map((entity) => ({ ...a, entity })),
+    );
   }
 
   protected watched(): (string | undefined)[] {
@@ -171,7 +220,7 @@ export class IridiaGlance extends IridiaCard<Config> {
 
   private shows(a: Alert): boolean {
     const e = this.hass?.states[a.entity];
-    if (isUnavailable(e) || !e) return !!a.important && !!this.hass;
+    if (isUnavailable(e) || !e) return (a.level === "critical" || !!a.important) && !!this.hass;
     const { above, below, state, state_not } = a;
     if ([above, below, state, state_not].some((x) => x !== undefined))
       return !!matchRule([{ above, below, state, state_not }], e.state);
@@ -187,7 +236,11 @@ export class IridiaGlance extends IridiaCard<Config> {
       c.clock ? formatTime(this.hass, now) : "",
       c.date ? formatDay(this.hass, now, { weekday: "long", day: "numeric", month: "long" }) : "",
     ].filter(Boolean);
-    const alerts = this.alerts.filter((a) => this.shows(a));
+    const alerts = sortAlerts(
+      this.hass,
+      this.alerts.filter((a) => this.shows(a)),
+      c.sort_alerts,
+    );
     return html`<div class="gl">
       ${
         c.header && (title || under.length)
@@ -243,7 +296,7 @@ export class IridiaGlance extends IridiaCard<Config> {
     const item = tappable(a);
     return html`<button
       class="chip"
-      style=${a.color ? `--c:${this.color(a.color)}` : ""}
+      style=${`--c:${a.color ? this.color(a.color) : LEVEL_COLOR[levelOf(this.hass, a)]}`}
       ?disabled=${!canTap(item)}
       ${this.press(item)}
     >

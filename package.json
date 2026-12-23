@@ -1,7 +1,7 @@
 {
   "name": "iridia-cards",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.4.0",
   "type": "module",
   "description": "One set of glass cards for Home Assistant: graphs, sliders, rooms, energy flow, pop-ups and pop-outs.",
   "license": "MIT",
