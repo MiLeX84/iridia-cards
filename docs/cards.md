@@ -24,6 +24,12 @@ A list of entities may hold plain ids (`- light.lamp`) or an entry with options 
 | `tap_action` | Tap on the title bar. Also: popup. See the documentation. | action |  |
 | `hold_action` | Hold on the title bar. | action |  |
 
+## Colours and icons
+
+A colour is a CSS colour or one of these names: `red`, `pink`, `purple`, `deep-purple`, `indigo`, `blue`, `light-blue`, `cyan`, `teal`, `green`, `light-green`, `lime`, `yellow`, `amber`, `orange`, `deep-orange`, `brown`, `light-grey`, `grey`, `dark-grey`, `blue-grey`, `black`, `white`, `solar`, `battery`, `home`, `import`, `export`, `car`, `heat`, `water`, `light`.
+
+On `iridia-tiles` and in the values of `iridia-glance`, `icon` and `color` may also be a template.
+
 ## Colour rules
 
 For every `rules` list below. The last rule that fits wins.
@@ -35,6 +41,7 @@ For every `rules` list below. The last rule that fits wins.
 | `state` | Or: exactly this state. In YAML also a list of states. | text |  |
 | `state_not` | Or: any state but this. In YAML also a list of states. | text |  |
 | `color` | Colour. | colour |  |
+| `icon` | Icon to show instead. | icon |  |
 | `label` | Text to show instead. | text |  |
 | `note` | Text on the second line. | text |  |
 
@@ -193,12 +200,19 @@ Values, switches, scenes and scripts as equal tiles, with colours by value and a
 | `hold_action` | Hold. | action |  |
 | `double_tap_action` | Double tap. | action |  |
 | `attribute` | Attribute. Shows an attribute instead of the state. | text |  |
-| `unit` | Unit. A sensor in MWh, Wh, MW or W is converted to the kWh or kW chosen here. | text |  |
+| `unit` | Unit. Energy and power are converted to the unit chosen here. MWh is shown as kWh unless you choose MWh. | text |  |
 | `decimals` | Decimals. | number |  |
 | `format` | Date or time as. | `auto`, `time`, `date`, `datetime`, `relative` | `auto` |
 | `template` | Template. Its result is shown instead of the state. | text |  |
 | `second` | Second line: entity. | entity |  |
 | `second_text` | Second line: text. {value} is the value, {name} an attribute of that name. May be a template. | text |  |
+| `second_attribute` | Second line: attribute. | text |  |
+| `second_unit` | Second line: unit. | text |  |
+| `second_decimals` | Second line: decimals. | number |  |
+| `second_format` | Second line: date or time as. | `auto`, `time`, `date`, `datetime`, `relative` | `auto` |
+| `second_rules` | Second line: colour rules. | list of [colour rules](#colour-rules) |  |
+| `turn` | Icon turns with. Something in degrees or compass letters, such as the wind direction. For a weather entity: its wind. | entity |  |
+| `turn_by` | Turn further by. 180 makes an arrow point to where the wind goes. | number (°) |  |
 | `old_after` | Mark as old after. | number (h) |  |
 | `old_by` | Attribute with the time of the reading. Empty: the last update. | text |  |
 | `rules` | Colour rules. Colours by value. The last rule that fits wins. | list of [colour rules](#colour-rules) |  |
@@ -289,6 +303,10 @@ A tile per room, filled in from your areas. A tap opens the room as a pop-up.
 | `status` | Extra line: entity. | entity |  |
 | `status_text` | Extra line: text. {value} is the value, {name} an attribute of that name. May be a template. | text |  |
 | `status_icon` | Extra line: icon. | icon |  |
+| `status_attribute` | Extra line: attribute. | text |  |
+| `status_unit` | Extra line: unit. | text |  |
+| `status_decimals` | Extra line: decimals. | number |  |
+| `status_format` | Extra line: date or time as. | `auto`, `time`, `date`, `datetime`, `relative` | `auto` |
 | `status_rules` | Extra line: colour rules. | list of [colour rules](#colour-rules) |  |
 | `tap_action` | Tap. | action |  |
 | `hold_action` | Hold. | action |  |
@@ -328,12 +346,19 @@ A page title or greeting, a few key values, and alerts that only show when they 
 | `icon` | Icon. | icon |  |
 | `color` | Colour. | colour |  |
 | `attribute` | Attribute. Shows an attribute instead of the state. | text |  |
-| `unit` | Unit. A sensor in MWh, Wh, MW or W is converted to the kWh or kW chosen here. | text |  |
+| `unit` | Unit. Energy and power are converted to the unit chosen here. MWh is shown as kWh unless you choose MWh. | text |  |
 | `decimals` | Decimals. | number |  |
 | `format` | Date or time as. | `auto`, `time`, `date`, `datetime`, `relative` | `auto` |
 | `template` | Template. Its result is shown instead of the state. | text |  |
 | `second` | Second line: entity. | entity |  |
 | `second_text` | Second line: text. {value} is the value, {name} an attribute of that name. May be a template. | text |  |
+| `second_attribute` | Second line: attribute. | text |  |
+| `second_unit` | Second line: unit. | text |  |
+| `second_decimals` | Second line: decimals. | number |  |
+| `second_format` | Second line: date or time as. | `auto`, `time`, `date`, `datetime`, `relative` | `auto` |
+| `second_rules` | Second line: colour rules. | list of [colour rules](#colour-rules) |  |
+| `turn` | Icon turns with. Something in degrees or compass letters, such as the wind direction. For a weather entity: its wind. | entity |  |
+| `turn_by` | Turn further by. 180 makes an arrow point to where the wind goes. | number (°) |  |
 | `old_after` | Mark as old after. | number (h) |  |
 | `old_by` | Attribute with the time of the reading. Empty: the last update. | text |  |
 | `rules` | Colour rules. Colours by value. The last rule that fits wins. | list of [colour rules](#colour-rules) |  |

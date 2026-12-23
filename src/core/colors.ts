@@ -26,6 +26,16 @@ const NAMED: Record<string, [dark: string, light: string]> = {
   "blue-grey": ["#9fb3c0", "#4d6573"],
   black: ["#000000", "#000000"],
   white: ["#ffffff", "#ffffff"],
+  // By meaning, so one kind of thing has one colour everywhere.
+  solar: ["#f5b82e", "#a06a00"],
+  battery: ["#35c9b8", "#0c8577"],
+  home: ["#a77bff", "#6d45d9"],
+  import: ["#7b86f5", "#4a55d1"],
+  export: ["#4fb3ff", "#0c7bbd"],
+  car: ["#f48fb1", "#cf3f7c"],
+  heat: ["#ff8a5c", "#c5490f"],
+  water: ["#4dd0e1", "#07829a"],
+  light: ["#ffc94d", "#a06a00"],
 };
 
 /** Order of the colours given to things without one of their own. */

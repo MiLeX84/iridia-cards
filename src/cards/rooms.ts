@@ -31,7 +31,7 @@ import {
   type Options,
 } from "../core/options";
 import { iconOf, isActive, ruleOptions, type Rule } from "../core/tone";
-import { isTemplate, showValue } from "../core/value";
+import { formatOption, isTemplate, showValue, type ValueItem } from "../core/value";
 
 interface Room extends Tappable {
   area?: string;
@@ -54,6 +54,10 @@ interface Room extends Tappable {
   status_text?: string;
   status_icon?: string;
   status_rules?: Rule[];
+  status_attribute?: string;
+  status_unit?: string;
+  status_decimals?: number;
+  status_format?: ValueItem["format"];
   popup?: PopupConfig;
 }
 
@@ -127,6 +131,10 @@ const roomOptions: Options = [
     help: "{value} is the value, {name} an attribute of that name. May be a template.",
   }),
   icon("status_icon", "Extra line: icon"),
+  text("status_attribute", "Extra line: attribute"),
+  text("status_unit", "Extra line: unit"),
+  number("status_decimals", "Extra line: decimals", 0, 5),
+  formatOption("status_format", "Extra line: date or time as"),
   list("status_rules", "Extra line: colour rules", ruleOptions, "color", { subtitle: "label" }),
   action("tap_action", "Tap"),
   action("hold_action", "Hold"),
@@ -344,7 +352,7 @@ export class IridiaRooms extends IridiaCard<Config> {
   }
 
   protected templates(): string[] {
-    return this.fill().flatMap((f) => (isTemplate(f.room.status_text) ? [f.room.status_text] : []));
+    return this.fill().flatMap((f) => [f.room.status_text, f.room.status_icon].filter(isTemplate));
   }
 
   /** The extra line of a room. */
@@ -352,16 +360,26 @@ export class IridiaRooms extends IridiaCard<Config> {
     if (!r.status && !r.status_text) return nothing;
     const v = showValue(
       this.hass,
-      { entity: r.status, second_text: r.status_text, rules: r.status_rules },
+      {
+        entity: r.status,
+        icon: r.status_icon,
+        rules: r.status_rules,
+        second_text: r.status_text,
+        second_attribute: r.status_attribute,
+        second_unit: r.status_unit,
+        second_decimals: r.status_decimals,
+        second_format: r.status_format,
+        // The words of a rule take the place of {value}.
+        second_rules: r.status_rules,
+      },
       this.rendered,
     );
-    const words = v.rule?.label ?? v.note ?? (v.unit ? `${v.text} ${v.unit}` : v.text);
     return html`<span
       class="soft status"
       style=${v.rule?.color ? `color:${this.color(v.rule.color)}` : ""}
     >
-      ${r.status_icon ? html`<ha-icon .icon=${r.status_icon}></ha-icon>` : nothing}
-      <span class="one">${words}</span>
+      ${v.icon ? html`<ha-icon .icon=${v.icon}></ha-icon>` : nothing}
+      <span class="one">${(isTemplate(r.status_text) && v.rule?.label) || v.note}</span>
     </span>`;
   }
 

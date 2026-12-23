@@ -7,7 +7,7 @@ import {
   type BaseConfig,
   type CardInfo,
 } from "../core/card";
-import { formatDay, formatTime } from "../core/format";
+import { formatDay, formatTime, judged, readValue } from "../core/format";
 import { domainOf, isUnavailable, nameOf, pick, type Hass } from "../core/ha";
 import { shell } from "../core/looks";
 import {
@@ -23,7 +23,14 @@ import {
   type Options,
 } from "../core/options";
 import { iconOf, matchRule, whenOptions, type Rule } from "../core/tone";
-import { fillText, showValue, templatesOf, valueOptions, type ValueItem } from "../core/value";
+import {
+  entitiesOf,
+  fillText,
+  showValue,
+  templatesOf,
+  valueOptions,
+  type ValueItem,
+} from "../core/value";
 
 interface Item extends Tappable, ValueItem {
   entity?: string;
@@ -188,10 +195,7 @@ export class IridiaGlance extends IridiaCard<Config> {
   }
 
   protected watched(): (string | undefined)[] {
-    return [
-      ...this.values.flatMap((i) => [i.entity, i.second]),
-      ...this.alerts.map((a) => a.entity),
-    ];
+    return [...this.values.flatMap(entitiesOf), ...this.alerts.map((a) => a.entity)];
   }
 
   protected templates(): string[] {
@@ -223,7 +227,10 @@ export class IridiaGlance extends IridiaCard<Config> {
     if (isUnavailable(e) || !e) return (a.level === "critical" || !!a.important) && !!this.hass;
     const { above, below, state, state_not } = a;
     if ([above, below, state, state_not].some((x) => x !== undefined))
-      return !!matchRule([{ above, below, state, state_not }], e.state);
+      return !!matchRule(
+        [{ above, below, state, state_not }],
+        judged(readValue(this.hass, a.entity), e.state),
+      );
     return ALARM.has(e.state);
   }
 
@@ -266,15 +273,18 @@ export class IridiaGlance extends IridiaCard<Config> {
   private value(i: Item) {
     const v = showValue(this.hass, i, this.rendered);
     const { rule } = v;
-    const col = rule?.color ?? i.color;
+    const col = v.color;
     const item = tappable(i);
     return html`<button class="n" ?disabled=${!canTap(item)} ${this.press(item)}>
       <span class="soft">
         ${
           this.config.icons
             ? html`<ha-icon
-                style=${i.color ? `color:${this.color(i.color)}` : ""}
-                .icon=${i.icon ?? iconOf(this.hass, i.entity)}
+                style=${
+                  (col ? `color:${this.color(col)};` : "") +
+                  (v.turn === undefined ? "" : `rotate:${v.turn}deg`)
+                }
+                .icon=${v.icon ?? iconOf(this.hass, i.entity)}
               ></ha-icon>`
             : nothing
         }${i.name ?? (i.entity ? nameOf(this.hass, i.entity) : "")}
@@ -284,7 +294,13 @@ export class IridiaGlance extends IridiaCard<Config> {
         style=${col && (rule?.color || !this.config.icons) ? `color:${this.color(col)}` : ""}
         >${rule?.label ?? v.text}${v.unit && !rule?.label ? html`<small>${v.unit}</small>` : nothing}</span
       >
-      ${v.note ? html`<span class="soft">${v.note}</span>` : nothing}
+      ${
+        v.note
+          ? html`<span class="soft" style=${v.noteColor ? `color:${this.color(v.noteColor)}` : ""}
+              >${v.note}</span
+            >`
+          : nothing
+      }
     </button>`;
   }
 

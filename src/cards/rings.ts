@@ -9,8 +9,8 @@ import {
   type CardInfo,
 } from "../core/card";
 import { SERIES } from "../core/colors";
-import { readValue, toNumber } from "../core/format";
-import { isUnavailable, nameOf, pick } from "../core/ha";
+import { judged, readValue, toNumber } from "../core/format";
+import { nameOf, pick } from "../core/ha";
 import { shell } from "../core/looks";
 import {
   action,
@@ -120,13 +120,14 @@ export class IridiaRings extends IridiaCard<Config> {
   private read(i: Item, n: number) {
     const v = readValue(this.hass, i.entity, i);
     const e = this.hass?.states[i.entity];
-    const rule = matchRule(i.rules, i.attribute ? e?.attributes[i.attribute] : e?.state);
+    const rule = matchRule(i.rules, judged(v, i.attribute ? e?.attributes[i.attribute] : e?.state));
     const min = i.min ?? 0;
-    const target = i.max_entity ? this.hass?.states[i.max_entity] : undefined;
-    const max = (isUnavailable(target) ? undefined : toNumber(target?.state)) ?? i.max ?? 100;
+    const target = i.max_entity ? readValue(this.hass, i.max_entity, { unit: i.unit }) : undefined;
+    const max = target?.num ?? i.max ?? 100;
     const part = v.num === undefined || max === min ? 0 : (v.num - min) / (max - min);
     return {
       i,
+      icon: rule?.icon ?? i.icon,
       name: i.name ?? nameOf(this.hass, i.entity),
       text: rule?.label ?? v.text,
       unit: rule?.label ? "" : v.unit,
@@ -198,7 +199,7 @@ export class IridiaRings extends IridiaCard<Config> {
               ${r.part ? svg`<path class="fill ${c.glow ? "glow" : ""}" d=${arc(135, 135 + 270 * r.part)} stroke=${r.color} style="color:${r.color}" stroke-width="20" />` : nothing}
             </svg>
             <span class="mid">
-              ${r.i.icon ? html`<ha-icon style="color:${r.color}" .icon=${r.i.icon}></ha-icon>` : nothing}
+              ${r.icon ? html`<ha-icon style="color:${r.color}" .icon=${r.icon}></ha-icon>` : nothing}
               ${this.value(r)}
             </span>
             ${c.names ? html`<span class="soft one">${r.name}</span>` : nothing}

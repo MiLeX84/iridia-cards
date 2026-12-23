@@ -17,7 +17,10 @@ import {
   formatNumber,
   formatTime,
   readValue,
+  numberParts,
+  shownUnit,
   unitFactor,
+  withUnit,
 } from "../core/format";
 import { isUnavailable, nameOf, pick } from "../core/ha";
 import { shell } from "../core/looks";
@@ -324,13 +327,13 @@ export class IridiaGraph extends IridiaCard<Config> {
   /** From the sensor's numbers to the ones shown. An own `scale` always wins. */
   private factor(i: Item): number {
     if (i.scale !== undefined || i.attribute) return i.scale ?? 1;
-    return unitFactor(this.hass?.states[i.entity]?.attributes.unit_of_measurement, i.unit);
+    return unitFactor(this.hass?.states[i.entity]?.attributes.unit_of_measurement, this.unit(i));
   }
 
   private unit(i: Item): string {
     if (i.unit !== undefined) return i.unit;
     if (i.attribute) return "";
-    return (this.hass?.states[i.entity]?.attributes.unit_of_measurement as string) ?? "";
+    return shownUnit(this.hass?.states[i.entity]?.attributes.unit_of_measurement);
   }
 
   private hue(i: Item, n: number): string {
@@ -570,7 +573,7 @@ export class IridiaGraph extends IridiaCard<Config> {
     const rows = list.map((p) => {
       const d = shown[p.seriesIndex];
       const v = p.value[1] * (d.invert ? -1 : 1);
-      return `<div style="display:flex;gap:8px;align-items:center"><i style="width:12px;height:4px;border-radius:2px;background:${esc(p.color)}"></i><span>${esc(this.label(d))}</span><b style="margin-left:auto;padding-left:12px">${esc(formatNumber(this.hass, v, d.decimals))} ${esc(this.unit(d))}</b></div>`;
+      return `<div style="display:flex;gap:8px;align-items:center"><i style="width:12px;height:4px;border-radius:2px;background:${esc(p.color)}"></i><span>${esc(this.label(d))}</span><b style="margin-left:auto;padding-left:12px">${esc(withUnit(numberParts(this.hass, v, this.unit(d), d.decimals)))}</b></div>`;
     });
     return `<div style="opacity:.8;margin-bottom:2px">${esc(when)}</div>${rows.join("")}`;
   }
@@ -589,12 +592,14 @@ export class IridiaGraph extends IridiaCard<Config> {
     const d = this.data?.find((x) => x.entity === i.entity && x.attribute === i.attribute);
     if (d?.meter) {
       const sum = d.points.reduce((t, p) => t + p[1], 0) * this.factor(i);
-      return `${formatNumber(this.hass, sum, i.decimals)} ${this.unit(i)}`;
+      return withUnit(numberParts(this.hass, sum, this.unit(i), i.decimals));
     }
-    const v = readValue(this.hass, i.entity, { attribute: i.attribute, decimals: i.decimals });
-    if (v.num !== undefined && this.factor(i) !== 1)
-      return `${formatNumber(this.hass, v.num * this.factor(i), i.decimals)} ${this.unit(i)}`;
-    return `${v.text} ${v.available ? this.unit(i) : ""}`;
+    const v = readValue(this.hass, i.entity, i);
+    if (v.num !== undefined && i.scale !== undefined) {
+      const raw = i.attribute ? v.num : Number(this.hass?.states[i.entity]?.state);
+      return withUnit(numberParts(this.hass, raw * i.scale, this.unit(i), i.decimals));
+    }
+    return withUnit(v);
   }
 
   protected body(): unknown {

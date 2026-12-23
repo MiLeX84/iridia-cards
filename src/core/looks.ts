@@ -212,6 +212,12 @@ export const shell: CSSResult = css`
     font-weight: 600;
     line-height: 1.3;
   }
+  .go {
+    --mdc-icon-size: 20px;
+    vertical-align: -4px;
+    margin-inline-start: 2px;
+    color: var(--ir-soft);
+  }
   .head .icon {
     width: 40px;
     height: 40px;

@@ -9,9 +9,9 @@ import {
   type CardInfo,
 } from "../core/card";
 import { lightColor } from "../core/control";
-import { formatRelative, readValue } from "../core/format";
+import { formatRelative, judged, readValue } from "../core/format";
 import { loadStates, spanOf, sparkline, thin, type Point } from "../core/series";
-import { showValue, templatesOf, valueOptions, type ValueItem } from "../core/value";
+import { entitiesOf, showValue, templatesOf, valueOptions, type ValueItem } from "../core/value";
 import { domainOf, isUnavailable, nameOf, pick } from "../core/ha";
 import { shell } from "../core/looks";
 import {
@@ -175,8 +175,7 @@ export class IridiaTiles extends IridiaCard<Config> {
     return [
       this.config.lock_entity,
       ...this.list.flatMap((i) => [
-        i.entity,
-        i.second,
+        ...entitiesOf(i),
         i.bar_target,
         ...(i.show_when ?? []).map((w) => w.entity),
       ]),
@@ -214,7 +213,8 @@ export class IridiaTiles extends IridiaCard<Config> {
   private shows(i: Item): boolean {
     return (i.show_when ?? []).every((w) => {
       const id = w.entity ?? i.entity;
-      return !!matchRule([w], id ? this.hass?.states[id]?.state : undefined);
+      const raw = id ? this.hass?.states[id]?.state : undefined;
+      return !!matchRule([w], judged(readValue(this.hass, id), raw));
     });
   }
 
@@ -361,7 +361,9 @@ export class IridiaTiles extends IridiaCard<Config> {
     const min = i.bar_min ?? 0;
     const max = i.bar_max ?? 100;
     const part = (v: number) => Math.min(1, Math.max(0, (v - min) / (max - min || 1)));
-    const target = i.bar_target ? readValue(this.hass, i.bar_target).num : undefined;
+    const target = i.bar_target
+      ? readValue(this.hass, i.bar_target, { unit: i.unit }).num
+      : undefined;
     return html`<i class="bar" style="--p:${part(num)};--c:${col}"
       >${target === undefined ? nothing : html`<i style="--p:${part(target)}"></i>`}</i
     >`;
@@ -391,10 +393,7 @@ export class IridiaTiles extends IridiaCard<Config> {
     const v = showValue(this.hass, i, this.rendered);
     const { rule } = v;
     const on = isActive(e);
-    const base = i.color
-      ? this.color(i.color)
-      : (lightColor(e) ?? (rule?.color ? this.color(rule.color) : "var(--ir-accent)"));
-    const col = rule?.color ? this.color(rule.color) : base;
+    const col = v.color ? this.color(v.color) : (lightColor(e) ?? "var(--ir-accent)");
     const lit = on && c.color_when_on && (canToggle(id) || !!rule);
     const name = i.name ?? (e ? nameOf(this.hass, id) : id);
     const armed = this.armed === i;
@@ -411,10 +410,13 @@ export class IridiaTiles extends IridiaCard<Config> {
     const body = html`
       ${this.line(i, col)}
       ${
-        c.icons && (i.icon || id)
+        c.icons && (v.icon || id)
           ? html`<ha-icon
-              style=${lit || i.color || rule?.color ? `color:${this.inkOf(col)}` : ""}
-              .icon=${locked ? "mdi:lock-outline" : (i.icon ?? iconOf(this.hass, id))}
+              style=${
+                (lit || v.color ? `color:${this.inkOf(col)};` : "") +
+                (v.turn !== undefined && !locked ? `rotate:${v.turn}deg` : "")
+              }
+              .icon=${locked ? "mdi:lock-outline" : (v.icon ?? iconOf(this.hass, id))}
             ></ha-icon>`
           : nothing
       }
@@ -435,7 +437,15 @@ export class IridiaTiles extends IridiaCard<Config> {
                 : nothing
           }
         </span>
-        ${v.note ? html`<small class="soft second">${v.note}</small>` : nothing}
+        ${
+          v.note
+            ? html`<small
+                class="soft second"
+                style=${v.noteColor ? `color:${this.inkOf(this.color(v.noteColor))}` : ""}
+                >${v.note}</small
+              >`
+            : nothing
+        }
         ${
           c.last_changed && e
             ? html`<small class="soft one"

@@ -199,8 +199,64 @@ describe("the second line, dates, templates and age", () => {
     const e = fakeHass({ "sensor.year": ["4.25", { unit_of_measurement: "MWh" }] });
     const i = { entity: "sensor.year", unit: "kWh", rules: [{ above: 4000, color: "red" }] };
     expect(showValue(e, i)).toMatchObject({ text: "4,250", unit: "kWh", rule: { color: "red" } });
-    expect(readValue(e, "sensor.year")).toMatchObject({ text: "4.3", unit: "MWh" });
-    expect(readValue(e, "sensor.year", { unit: "€" })).toMatchObject({ num: 4.25, unit: "€" });
+    // Without a choice MWh is shown as kWh; choosing MWh keeps it.
+    expect(readValue(e, "sensor.year")).toMatchObject({ text: "4,250", unit: "kWh" });
+    expect(readValue(e, "sensor.year", { unit: "MWh" })).toMatchObject({
+      text: "4.3",
+      unit: "MWh",
+    });
+  });
+  it("writes money as the language does", () => {
+    const m = fakeHass({
+      "sensor.cost": ["3.2", { unit_of_measurement: "EUR" }],
+      "sensor.back": ["-0.001", { unit_of_measurement: "€" }],
+      "sensor.price": ["0.35", { unit_of_measurement: "€/kWh" }],
+    });
+    expect(readValue(m, "sensor.cost")).toMatchObject({ text: "€3.20", unit: "", num: 3.2 });
+    expect(readValue(m, "sensor.back").text).toBe("€0.00");
+    expect(readValue(m, "sensor.price")).toMatchObject({ text: "0.35", unit: "€/kWh" });
+    const template = "{{ 1 }}";
+    const t = showValue(m, { template, unit: "€" }, { [template]: "-12.5" });
+    expect(t).toMatchObject({ text: "-€12.50", unit: "", num: -12.5 });
+    m.locale!.number_format = "decimal_comma";
+    expect(readValue(m, "sensor.cost").text.replace(/\s/g, " ")).toBe("3,20 €");
+  });
+  it("gives the second line its own decimals, words, date and colour", () => {
+    const i = { entity: "sensor.soc", second: "sensor.next" };
+    expect(showValue(h, { ...i, second_format: "time", second_text: "At {value}" }).note).toBe(
+      "At 07:05",
+    );
+    expect(
+      showValue(h, { entity: "sensor.soc", second_attribute: "target", second_decimals: 1 }).note,
+    ).toBe("90.0");
+    const second_rules = [{ above: 50, label: "Plenty", color: "green" }];
+    const s = showValue(h, { entity: "sensor.soc", second_text: "Now {value}", second_rules });
+    expect(s).toMatchObject({ note: "Now Plenty", noteColor: "green" });
+  });
+  it("changes the icon by a rule or a template", () => {
+    const i = { entity: "sensor.soc", icon: "mdi:battery", color: "teal" };
+    expect(showValue(h, i)).toMatchObject({ icon: "mdi:battery", color: "teal" });
+    const rules = [{ above: 50, icon: "mdi:battery-high", color: "green" }];
+    expect(showValue(h, { ...i, rules })).toMatchObject({
+      icon: "mdi:battery-high",
+      color: "green",
+    });
+    const icon = "{{ 'mdi:fire' }}";
+    expect(showValue(h, { ...i, icon }, { [icon]: "mdi:fire" }).icon).toBe("mdi:fire");
+    expect(showValue(h, { ...i, icon }).icon).toBeUndefined();
+  });
+  it("turns an icon with the wind", () => {
+    const w = fakeHass({
+      "sensor.deg": ["270"],
+      "sensor.txt": ["NNE"],
+      "sensor.none": ["unavailable"],
+      "weather.home": ["sunny", { wind_bearing: 90 }],
+    });
+    const turn = (id: string, turn_by?: number) => showValue(w, { turn: id, turn_by }).turn;
+    expect(turn("sensor.deg", 180)).toBe(90);
+    expect(turn("sensor.txt")).toBe(22.5);
+    expect(turn("weather.home")).toBe(90);
+    expect(turn("sensor.none")).toBeUndefined();
   });
   it("shows dates as a time", () => {
     expect(showValue(h, { entity: "sensor.next", format: "time" }).text).toBe("07:05");

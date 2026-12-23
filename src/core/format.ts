@@ -66,6 +66,50 @@ export function unitFactor(from: unknown, to: unknown): number {
   return a && b && a[0] === b[0] ? a[1] / b[1] : 1;
 }
 
+/** The unit to show: the one that was chosen, else the sensor's own. MWh is read more easily as kWh. */
+export function shownUnit(native: unknown, chosen?: string): string {
+  if (chosen !== undefined) return chosen;
+  const own = String(native ?? "").trim();
+  return own === "MWh" ? "kWh" : own;
+}
+
+const SIGNS: Record<string, string> = { "€": "EUR", $: "USD", "£": "GBP", "¥": "JPY", "₹": "INR" };
+let currencies: Set<string> | undefined;
+
+/** The currency that a unit such as "€" or "EUR" stands for. */
+export function currencyOf(unit: string): string | undefined {
+  if (SIGNS[unit]) return SIGNS[unit];
+  if (!/^[A-Z]{3}$/.test(unit)) return undefined;
+  currencies ??= new Set(Intl.supportedValuesOf("currency"));
+  return currencies.has(unit) ? unit : undefined;
+}
+
+/** A number with its unit. Money gets its sign where the person's language puts it: €3.20 or 3,20 €. */
+export function numberParts(
+  hass: Hass | undefined,
+  n: number,
+  unit: string,
+  decimals?: number,
+): { text: string; unit: string } {
+  const currency = currencyOf(unit);
+  if (!currency) return { text: formatNumber(hass, n, decimals), unit };
+  const d = decimals ?? 2;
+  const text = new Intl.NumberFormat(numberLocale(hass), {
+    style: "currency",
+    currency,
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: d,
+    maximumFractionDigits: d,
+    useGrouping: hass?.locale?.number_format !== "none",
+    // Without this a tiny loss would read "-€0.00".
+    signDisplay: "negative" as "auto",
+  }).format(n);
+  return { text, unit: "" };
+}
+
+export const withUnit = (v: { text: string; unit: string }): string =>
+  v.unit ? `${v.text} ${v.unit}` : v.text;
+
 /** An entity's state or attribute, ready to show, in the person's number format. */
 export function readValue(hass: Hass | undefined, id?: string, o: ValueOptions = {}): Value {
   const e = id ? hass?.states[id] : undefined;
@@ -75,21 +119,23 @@ export function readValue(hass: Hass | undefined, id?: string, o: ValueOptions =
   }
   const raw = o.attribute ? e.attributes[o.attribute] : e.state;
   if (raw === undefined || raw === null) return { text: "–", unit: "", available: false };
-  const native = (e.attributes.unit_of_measurement as string | undefined) ?? "";
-  const factor = o.attribute ? 1 : unitFactor(native, o.unit);
+  const native = o.attribute ? "" : e.attributes.unit_of_measurement;
+  const unit = shownUnit(native, o.unit);
+  const factor = unitFactor(native, unit);
   const read = toNumber(raw);
   const num = read === undefined ? undefined : read * factor;
-  const unit =
-    o.unit ??
-    (o.attribute ? "" : ((e.attributes.unit_of_measurement as string | undefined) ?? "").trim());
   if (num === undefined) {
     const text = o.attribute ? String(raw) : formatState(hass, e);
     return { text, unit: o.unit ?? "", available: true };
   }
   // The sensor's own number of decimals suits only its own unit.
   const own = o.attribute || factor !== 1 ? undefined : nativeDecimals(hass, e);
-  return { text: formatNumber(hass, num, o.decimals ?? own), unit, num, available: true };
+  return { ...numberParts(hass, num, unit, o.decimals ?? own), num, available: true };
 }
+
+/** What a rule compares with: the number as it is shown, so in kWh for a sensor in MWh. */
+export const judged = (v: Value, raw: unknown): unknown =>
+  v.num !== undefined && v.num !== toNumber(raw) ? v.num : raw;
 
 /** Decimals that Home Assistant shows for this sensor (its display precision). */
 function nativeDecimals(hass: Hass | undefined, e: HassEntity): number | undefined {

@@ -1,3 +1,4 @@
+import { colorNames } from "../src/core/colors";
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { parse } from "yaml";
@@ -69,6 +70,12 @@ function page(): string {
     "## On every card",
     "",
     table(shared),
+    "",
+    "## Colours and icons",
+    "",
+    `A colour is a CSS colour or one of these names: ${colorNames.map((n) => `\`${n}\``).join(", ")}.`,
+    "",
+    "On `iridia-tiles` and in the values of `iridia-glance`, `icon` and `color` may also be a template.",
   ];
   out.push(
     "",

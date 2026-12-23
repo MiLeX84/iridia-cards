@@ -1,7 +1,7 @@
 import type { Hass, HassEntity } from "./ha";
 import { domainOf, isUnavailable } from "./ha";
 import { toNumber } from "./format";
-import { colour, number, text, type Options } from "./options";
+import { colour, icon, number, text, type Options } from "./options";
 
 /** "When the value is above/below/equal to this, use this colour." */
 export interface Rule {
@@ -10,6 +10,7 @@ export interface Rule {
   state?: string | string[];
   state_not?: string | string[];
   color?: string;
+  icon?: string;
   label?: string;
   note?: string;
 }
@@ -25,6 +26,7 @@ export const whenOptions: Options = [
 export const ruleOptions: Options = [
   ...whenOptions,
   colour("color", "Colour"),
+  icon("icon", "Icon to show instead"),
   text("label", "Text to show instead"),
   text("note", "Text on the second line"),
 ];

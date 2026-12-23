@@ -65,6 +65,8 @@ export const tapOptions: Option[] = [
   action("hold_action", "Hold on the title bar"),
 ];
 
+const opensPage = (a?: ActionConfig): boolean => a?.action === "navigate" || a?.action === "url";
+
 /** Base of every card: config, look, title bar, pop-out and cheap updates. */
 export abstract class IridiaCard<C extends BaseConfig = BaseConfig> extends LitElement {
   static info: CardInfo;
@@ -267,7 +269,15 @@ export abstract class IridiaCard<C extends BaseConfig = BaseConfig> extends LitE
         !c.header || !title
           ? html`<h3></h3>`
           : canTap(item)
-            ? html`<h3><button class="one" ${this.press(item)}>${title}</button></h3>`
+            ? html`<h3>
+                <button class="one" ${this.press(item)}>
+                  ${title}${
+                    opensPage(c.tap_action)
+                      ? html`<ha-icon class="go" .icon=${"mdi:chevron-right"}></ha-icon>`
+                      : nothing
+                  }
+                </button>
+              </h3>`
             : html`<h3 class="one">${title}</h3>`
       }
       ${c.header ? extra : nothing}
