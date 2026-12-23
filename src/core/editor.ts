@@ -4,10 +4,12 @@ import { cardHelpers } from "./create";
 import { fire, type CardConfig, type Hass } from "./ha";
 import {
   expandLists,
+  isList,
   shortenLists,
   withDefaults,
   withoutDefaults,
   type Option,
+  type Options,
   type Section,
 } from "./options";
 
@@ -76,6 +78,7 @@ export class IridiaEditor extends LitElement {
     lovelace: { attribute: false },
     config: { state: true },
     loaded: { state: true },
+    at: { state: true },
   };
 
   hass?: Hass;
@@ -85,6 +88,8 @@ export class IridiaEditor extends LitElement {
   private loaded = false;
   private stack?: StackEditor;
   private stackKey = "";
+  /** Which entry of a list the card editor is for, such as one room. */
+  private at = 0;
 
   setConfig(config: CardConfig): void {
     this.config = config;
@@ -96,7 +101,35 @@ export class IridiaEditor extends LitElement {
   }
 
   private hasCards(): boolean {
-    return this.info.options.some((o) => "cards" in o.selector);
+    return this.info.options.some((o) => "cards" in o.selector) || !!this.cardList();
+  }
+
+  /** A list whose entries hold cards of their own, such as the rooms. */
+  private cardList(): (Option & { fields: Options }) | undefined {
+    return this.info.options
+      .filter(isList)
+      .find((o) => o.fields.some((f) => "cards" in f.selector));
+  }
+
+  private entries(list: Option): Record<string, unknown>[] {
+    const all = expandLists(this.info.options, this.config ?? {})[list.name];
+    return Array.isArray(all) ? (all as Record<string, unknown>[]) : [];
+  }
+
+  private readCards(): CardConfig[] {
+    const list = this.cardList();
+    const from = list ? this.entries(list)[this.at] : this.config;
+    return (from?.cards as CardConfig[] | undefined) ?? [];
+  }
+
+  private writeCards(cards: CardConfig[]): void {
+    const list = this.cardList();
+    if (!list) return this.emit({ ...this.config, cards });
+    const entries = this.entries(list).map((e, i) => {
+      const { cards: _old, ...rest } = e;
+      return i !== this.at ? e : cards.length ? { ...rest, cards } : rest;
+    });
+    this.emit({ ...this.config, [list.name]: entries });
   }
 
   private emit(next: Record<string, unknown>): void {
@@ -122,17 +155,58 @@ export class IridiaEditor extends LitElement {
         ev.stopPropagation();
         const cards = (ev as CustomEvent<{ config: { cards: CardConfig[] } }>).detail.config.cards;
         this.stackKey = JSON.stringify(cards);
-        this.emit({ ...this.config, cards });
+        this.writeCards(cards);
       });
     }
     this.stack.hass = this.hass;
     this.stack.lovelace = this.lovelace;
-    const cards = (this.config?.cards as CardConfig[] | undefined) ?? [];
+    const cards = this.readCards();
     if (JSON.stringify(cards) !== this.stackKey) {
       this.stackKey = JSON.stringify(cards);
       this.stack.setConfig({ type: "vertical-stack", cards });
     }
-    return html`<h4>Cards inside</h4>
+    const list = this.cardList();
+    return list
+      ? this.perEntry(list)
+      : html`<h4>Cards inside</h4>
+          ${this.stack}`;
+  }
+
+  /** Buttons to choose an entry of the list, with the editor of its cards below. */
+  private perEntry(list: Option & { fields: Options }): unknown {
+    const entries = this.entries(list);
+    const what = list.fields.find((f) => "cards" in f.selector)!;
+    if (!entries.length)
+      return html`<h4>${what.label}</h4>
+        <p>${list.help}</p>
+        <button
+          class="fill"
+          @click=${() =>
+            this.hass && this.emit({ ...this.config, [list.name]: list.fill?.(this.hass) ?? [] })}
+        >
+          List them, to change each one
+        </button>`;
+    if (this.at >= entries.length) this.at = 0;
+    const name = (e: Record<string, unknown>) =>
+      e.name ?? this.hass?.areas?.[String(e.area)]?.name ?? e.area ?? "?";
+    return html`<h4>${what.label}</h4>
+      <p>${what.help}</p>
+      <div class="pickers">
+        ${entries.map(
+          (e, i) =>
+            html`<button
+              aria-pressed=${i === this.at}
+              @click=${() => {
+                this.at = i;
+                // A fresh editor, so nothing of the other entry stays selected.
+                this.stack = undefined;
+                this.stackKey = "";
+              }}
+            >
+              ${name(e)}${Array.isArray(e.cards) ? ` (${e.cards.length})` : ""}
+            </button>`,
+        )}
+      </div>
       ${this.stack}`;
   }
 
@@ -143,7 +217,9 @@ export class IridiaEditor extends LitElement {
       ...this.info,
       options: this.info.options.filter((o) => !("cards" in o.selector)),
     };
-    return html`${this.cardsEditor()}
+    // The form comes first when the cards belong to an entry that is made in the form.
+    const perEntry = !!this.cardList();
+    return html`${perEntry ? nothing : this.cardsEditor()}
       <ha-form
         .hass=${this.hass}
         .data=${data}
@@ -154,7 +230,8 @@ export class IridiaEditor extends LitElement {
           ev.stopPropagation();
           this.emit(ev.detail.value);
         }}
-      ></ha-form>`;
+      ></ha-form>
+      ${perEntry ? this.cardsEditor() : nothing}`;
   }
 
   static styles = css`
@@ -168,6 +245,34 @@ export class IridiaEditor extends LitElement {
     h4 {
       margin: 0 0 8px;
       font-weight: 500;
+    }
+    ha-form + h4 {
+      margin-top: 24px;
+    }
+    p {
+      margin: 0 0 12px;
+      color: var(--secondary-text-color);
+    }
+    .pickers {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    button {
+      min-height: 40px;
+      padding: 0 16px;
+      font: inherit;
+      color: var(--primary-text-color);
+      background: none;
+      border: 1px solid var(--divider-color);
+      border-radius: 20px;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] {
+      color: var(--text-primary-color, #fff);
+      background: var(--primary-color);
+      border-color: transparent;
     }
   `;
 }

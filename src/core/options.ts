@@ -3,6 +3,8 @@
  * defaults, the visual editor, the checks and the tables in the documentation.
  */
 
+import type { Hass } from "./ha";
+
 export type Section = "content" | "show" | "look" | "behaviour";
 
 export interface Option {
@@ -18,6 +20,8 @@ export interface Option {
   when?(config: Record<string, unknown>): boolean;
   /** Left out of the editor, because it can only be written as YAML. */
   yaml?: boolean;
+  /** For a list that may stay empty: what is then shown, so the editor can write it out. */
+  fill?(hass: Hass): unknown[];
 }
 
 export type Options = readonly Option[];
@@ -129,7 +133,7 @@ export const list = (
         description_field: subtitle,
         fields: Object.fromEntries(
           fields
-            .filter((f) => !f.yaml)
+            .filter((f) => !f.yaml && !("cards" in f.selector))
             .map((f) => [f.name, { label: f.label, required: f.required, selector: f.selector }]),
         ),
       },

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { flows, watts } from "../src/cards/flow";
 import { greeting } from "../src/cards/glance";
-import { fillRoom, roomPopup } from "../src/cards/rooms";
+import { fillRoom, popupOf, roomPopup, shortName } from "../src/cards/rooms";
 import { heat } from "../src/cards/weather";
 import { canTap, tappable, type Tappable } from "../src/core/actions";
 import { brightness, color, cssSafe, withAlpha } from "../src/core/colors";
 import { formatNumber, formatPower, readValue } from "../src/core/format";
 import { lookVars } from "../src/core/looks";
 import { isActive, matchRule } from "../src/core/tone";
+import { fillText, showValue } from "../src/core/value";
 import { fakeHass } from "./hass";
 
 describe("energy flow", () => {
@@ -116,6 +117,110 @@ describe("rooms", () => {
         tap_action: { perform_action: "homeassistant.turn_off", target: { entity_id: lights } },
       },
     ]);
+  });
+});
+
+describe("what a person puts in a room", () => {
+  const h = fakeHass(
+    {
+      "scene.den_evening": ["2026-01-01T10:00:00", { friendly_name: "Den evening" }],
+      "scene.movie": ["unknown", { friendly_name: "Movie" }],
+      "light.a": ["on"],
+      "light.status_led": ["on"],
+    },
+    {
+      areas: { den: { area_id: "den", name: "Den" } },
+      entities: Object.fromEntries(
+        ["scene.den_evening", "light.a", "light.status_led"].map((id) => [
+          id,
+          { entity_id: id, area_id: "den" },
+        ]),
+      ),
+    },
+  );
+  it("shows the scenes of the area as buttons, without the room's name", () => {
+    const [first] = roomPopup(fillRoom(h, { area: "den", lights: [] }), h).cards!;
+    expect(first).toMatchObject({
+      type: "custom:iridia-buttons",
+      buttons: [{ entity: "scene.den_evening", name: "Evening" }],
+    });
+    expect(shortName(h, "scene.movie", "Den")).toBe("Movie");
+  });
+  it("takes chosen scenes instead, and leaves entities out", () => {
+    const f = fillRoom(h, { area: "den", scenes: ["scene.movie"], exclude: ["light.status_led"] });
+    expect(f).toMatchObject({ scenes: ["scene.movie"], lights: ["light.a"] });
+  });
+  it("puts any card below the automatic ones, or shows only those", () => {
+    const cards = [{ type: "markdown", content: "Hi" }];
+    const types = (room: object) =>
+      popupOf(fillRoom(h, { area: "den", ...room }), h).cards!.map((c) => c.type);
+    expect(types({ cards })).toEqual([...types({}), "markdown"]);
+    expect(types({ cards, only_my_cards: true })).toEqual(["markdown"]);
+    expect(types({ popup: { cards } })).toEqual(["markdown"]);
+    expect(popupOf(fillRoom(h, { area: "den", popup: { mode: "side" } }), h)).toMatchObject({
+      mode: "side",
+      title: "Den",
+      cards: roomPopup(fillRoom(h, { area: "den" }), h).cards,
+    });
+  });
+});
+
+describe("the second line, dates, templates and age", () => {
+  const h = fakeHass({
+    "sensor.soc": ["80", { unit_of_measurement: "%", target: 90, areas: ["Hall", "Den"] }],
+    "sensor.next": ["2026-01-31 07:05:00"],
+  });
+  const at = Date.parse("2026-01-31T12:00:00Z");
+  h.states["sensor.soc"].last_updated = "2026-01-31T09:00:00Z";
+  it("fills values and attributes into a text", () => {
+    expect(fillText(h, "{value} of {target}, {areas}, {none}", "sensor.soc")).toBe(
+      "80 % of 90, Hall, Den, –",
+    );
+  });
+  it("shows another entity, a rule or a fixed text on the second line", () => {
+    const e = { entity: "sensor.next" };
+    expect(showValue(h, { ...e, second: "sensor.soc" }).note).toBe("80 %");
+    expect(showValue(h, { ...e, second_text: "Alarm" }).note).toBe("Alarm");
+    expect(
+      showValue(h, { entity: "sensor.soc", rules: [{ above: 50, note: "Plenty" }] }).note,
+    ).toBe("Plenty");
+  });
+  it("marks a value that is too old", () => {
+    const i = { entity: "sensor.soc", old_after: 2 };
+    expect(showValue(h, i, {}, at)).toMatchObject({ old: true, note: "Updated 3 hours ago" });
+    expect(showValue(h, { ...i, old_after: 4 }, {}, at).old).toBe(false);
+  });
+  it("takes the time of the reading from an attribute", () => {
+    h.states["sensor.soc"].attributes.read_at = "2026-01-29T12:00:00Z";
+    const i = { entity: "sensor.soc", old_after: 24, old_by: "read_at" };
+    expect(showValue(h, i, {}, at)).toMatchObject({ old: true, note: "Updated 2 days ago" });
+  });
+  it("converts energy and power to the unit that was chosen", () => {
+    const e = fakeHass({ "sensor.year": ["4.25", { unit_of_measurement: "MWh" }] });
+    const i = { entity: "sensor.year", unit: "kWh", rules: [{ above: 4000, color: "red" }] };
+    expect(showValue(e, i)).toMatchObject({ text: "4,250", unit: "kWh", rule: { color: "red" } });
+    expect(readValue(e, "sensor.year")).toMatchObject({ text: "4.3", unit: "MWh" });
+    expect(readValue(e, "sensor.year", { unit: "€" })).toMatchObject({ num: 4.25, unit: "€" });
+  });
+  it("shows dates as a time", () => {
+    expect(showValue(h, { entity: "sensor.next", format: "time" }).text).toBe("07:05");
+  });
+  it("shows the result of a template, as a number when it is one", () => {
+    const template = "{{ 1 + 1 }}";
+    expect(showValue(h, { template }).available).toBe(false);
+    expect(showValue(h, { template, unit: "kW", decimals: 1 }, { [template]: "2" })).toMatchObject({
+      text: "2.0",
+      unit: "kW",
+      num: 2,
+    });
+    expect(showValue(h, { template }, { [template]: "Soon" }).text).toBe("Soon");
+  });
+  it("knows rules with several states and with all but some", () => {
+    expect(matchRule([{ state: ["a", "b"], color: "red" }], "b")?.color).toBe("red");
+    expect(matchRule([{ state_not: ["locked", "locking"], color: "red" }], "locked")).toBe(
+      undefined,
+    );
+    expect(matchRule([{ state_not: "locked", color: "red" }], "open")?.color).toBe("red");
   });
 });
 

@@ -155,9 +155,24 @@ entities:
         color: red
   - entity: sensor.battery_level
     bar: true
+    second: input_number.battery_reserve
+    second_text: Reserve {value}
+  - entity: sensor.outside_temperature
+    graph: true
+  - entity: input_number.battery_reserve # a slider on the tile
+  - entity: fan.bedroom
+    switch: true # the rest of the tile opens the details
+  - template: "{{ states.light | selectattr('state', 'eq', 'on') | list | count }}"
+    name: Lights on
+    icon: mdi:lightbulb-group
+  - entity: sensor.washing_machine
+    show_when:
+      - state_not: "off"
 ```
 
-The last rule that fits wins, so write rules from mild to serious. A rule has `above`, `below` or `state`, and can set `color` and `label` (text to show instead). The padlock and `confirm` guard against accidental taps. They are not access control.
+`layout: rows` writes the name on the left and the value on the right, one per line. Numbers and choices can be changed on the tile (`controls: false` turns that off). The second line, templates, dates and `old_after` also work in `iridia-glance`.
+
+The last rule that fits wins, so write rules from mild to serious. A rule has `above`, `below`, `state` or `state_not`, and can set `color`, `label` (text to show instead) and `note` (second line). The padlock and `confirm` guard against accidental taps. They are not access control.
 
 ### iridia-buttons
 
@@ -183,17 +198,33 @@ type: custom:iridia-rooms
 title: Rooms
 ```
 
-That is all it needs. Without `rooms`, it shows every area that has a temperature or a light. The button on a tile turns that room's lights off, or all on. A tap anywhere else opens the room, with its lights, blinds, heating and a graph. To choose the rooms yourself:
+That is all it needs. Without `rooms`, it shows every area that has a temperature or a light. The button on a tile turns that room's lights off, or all on. A tap anywhere else opens the room, with its scenes, lights, blinds, heating and a graph. To choose the rooms yourself, and to put your own cards in a pop-up:
 
 ```yaml
 type: custom:iridia-rooms
+scene_buttons: true # scenes on the tile too
 rooms:
   - area: kitchen
+    exclude:
+      - switch.oven_child_lock
+    cards: # any card, below what the pop-up already shows
+      - type: custom:iridia-media
+        entity: media_player.kitchen
+      - type: entities
+        entities:
+          - sensor.dishwasher
   - area: bedroom
     name: Our bedroom
     alerts:
       - binary_sensor.bedroom_window
+  - name: Garden
+    temperature: sensor.garden_temperature
+    ignore_comfort: true
+    status: lawn_mower.garden
+    status_text: Mower {value}
 ```
+
+Scenes come from the area. Give a scene an area in its settings, or list them under `scenes`. In the visual editor, the cards of each room are at the bottom, with a button per room. `only_my_cards: true` leaves out the automatic part.
 
 ### iridia-glance
 
@@ -207,6 +238,13 @@ alerts:
   - entity: sensor.bathroom_humidity
     above: 65
     name: Bathroom humid, {value}
+  - entities: # one check on many
+      - sensor.remote_battery
+      - sensor.doorbell_battery
+    below: 20
+    name: "{entity} low, {value}"
+  - entity: binary_sensor.water_leak
+    important: true # first, and also shows when it is offline
 all_good: All is well
 ```
 

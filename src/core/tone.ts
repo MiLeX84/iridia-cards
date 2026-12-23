@@ -7,28 +7,41 @@ import { colour, number, text, type Options } from "./options";
 export interface Rule {
   above?: number;
   below?: number;
-  state?: string;
+  state?: string | string[];
+  state_not?: string | string[];
   color?: string;
   label?: string;
+  note?: string;
 }
 
-export const ruleOptions: Options = [
+/** The part of a rule that says when it fits. */
+export const whenOptions: Options = [
   number("above", "Above", -100000, 100000, { step: 0.1 }),
   number("below", "Below", -100000, 100000, { step: 0.1 }),
-  text("state", "Or: exactly this state"),
+  text("state", "Or: exactly this state", { help: "In YAML also a list of states." }),
+  text("state_not", "Or: any state but this", { help: "In YAML also a list of states." }),
+];
+
+export const ruleOptions: Options = [
+  ...whenOptions,
   colour("color", "Colour"),
   text("label", "Text to show instead"),
+  text("note", "Text on the second line"),
 ];
+
+const among = (list: string | string[], raw: unknown): boolean =>
+  [list].flat().some((s) => String(s) === String(raw));
 
 /** The last rule that fits wins, so rules can go from mild to serious. */
 export function matchRule(rules: Rule[] | undefined, raw: unknown): Rule | undefined {
   const n = toNumber(raw);
   let hit: Rule | undefined;
   for (const r of rules ?? []) {
-    if (r.state !== undefined && String(r.state) !== String(raw)) continue;
+    if (r.state !== undefined && !among(r.state, raw)) continue;
+    if (r.state_not !== undefined && among(r.state_not, raw)) continue;
     if (r.above !== undefined && !(n !== undefined && n > r.above)) continue;
     if (r.below !== undefined && !(n !== undefined && n < r.below)) continue;
-    if (r.state === undefined && r.above === undefined && r.below === undefined) continue;
+    if ([r.state, r.state_not, r.above, r.below].every((x) => x === undefined)) continue;
     hit = r;
   }
   return hit;

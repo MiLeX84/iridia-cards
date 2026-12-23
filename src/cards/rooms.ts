@@ -9,7 +9,14 @@ import {
   type CardInfo,
 } from "../core/card";
 import { formatNumber, readValue } from "../core/format";
-import { areaEntities, domainOf, isUnavailable, type CardConfig, type Hass } from "../core/ha";
+import {
+  areaEntities,
+  domainOf,
+  isUnavailable,
+  nameOf,
+  type CardConfig,
+  type Hass,
+} from "../core/ha";
 import { layer, type PopupConfig } from "../core/layer";
 import { shell } from "../core/looks";
 import {
@@ -23,7 +30,8 @@ import {
   text,
   type Options,
 } from "../core/options";
-import { isActive } from "../core/tone";
+import { iconOf, isActive, ruleOptions, type Rule } from "../core/tone";
+import { isTemplate, showValue } from "../core/value";
 
 interface Room extends Tappable {
   area?: string;
@@ -33,6 +41,19 @@ interface Room extends Tappable {
   humidity?: string;
   lights?: string[];
   alerts?: string[];
+  scenes?: string[];
+  exclude?: string[];
+  cards?: CardConfig[];
+  only_my_cards?: boolean;
+  temperature_note?: string;
+  cold_below?: number;
+  warm_above?: number;
+  humid_above?: number;
+  ignore_comfort?: boolean;
+  status?: string;
+  status_text?: string;
+  status_icon?: string;
+  status_rules?: Rule[];
   popup?: PopupConfig;
 }
 
@@ -43,6 +64,7 @@ interface Config extends BaseConfig {
   temperature: boolean;
   lights: boolean;
   light_button: boolean;
+  scene_buttons: boolean;
   alerts: boolean;
   color_by_comfort: boolean;
   room_popup: boolean;
@@ -59,6 +81,7 @@ interface Filled {
   humidity?: string;
   lights: string[];
   alerts: string[];
+  scenes: string[];
   all: string[];
 }
 
@@ -79,14 +102,50 @@ const roomOptions: Options = [
     selector: { entity: { multiple: true, filter: [{ domain: ["binary_sensor"] }] } },
     help: "For example a window or motion sensor.",
   },
+  {
+    name: "scenes",
+    label: "Scenes",
+    selector: { entity: { multiple: true, filter: [{ domain: ["scene", "script", "button"] }] } },
+    help: "Buttons in the pop-up. Empty: the scenes of the area.",
+  },
+  {
+    name: "exclude",
+    label: "Leave out",
+    selector: { entity: { multiple: true } },
+    help: "Entities of the area that should not show.",
+  },
+  text("temperature_note", "Text next to the temperature"),
+  number("cold_below", "Cold below", -20, 40, { step: 0.5 }),
+  number("warm_above", "Warm above", 0, 60, { step: 0.5 }),
+  number("humid_above", "Humid above", 0, 100, { unit: "%" }),
+  {
+    ...flag("ignore_comfort", "No comfort colours", false, "For example for a garden or an attic."),
+    section: "content",
+  },
+  entity("status", "Extra line: entity"),
+  text("status_text", "Extra line: text", {
+    help: "{value} is the value, {name} an attribute of that name. May be a template.",
+  }),
+  icon("status_icon", "Extra line: icon"),
+  list("status_rules", "Extra line: colour rules", ruleOptions, "color", { subtitle: "label" }),
   action("tap_action", "Tap"),
   action("hold_action", "Hold"),
   {
+    name: "cards",
+    label: "Cards in the pop-up",
+    selector: { cards: {} },
+    help: "Any card, below what the pop-up already shows for the room.",
+  },
+  {
+    ...flag("only_my_cards", "Pop-up with only my cards", false),
+    section: "content",
+  },
+  {
     name: "popup",
-    label: "Own pop-up",
+    label: "Pop-up options",
     selector: { object: {} },
     yaml: true,
-    help: "Cards for this room's pop-up, in place of the automatic one.",
+    help: "Options of iridia-popup, such as `mode: side` or `columns: 2`.",
   },
 ];
 
@@ -95,7 +154,9 @@ const classOf = (hass: Hass, id: string) => hass.states[id]?.attributes.device_c
 /** Finds a room's sensors and lights through its area. */
 export function fillRoom(hass: Hass | undefined, room: Room): Filled {
   const area = room.area ? hass?.areas?.[room.area] : undefined;
-  const all = hass && room.area ? areaEntities(hass, room.area) : [];
+  const all = (hass && room.area ? areaEntities(hass, room.area) : []).filter(
+    (id) => !room.exclude?.includes(id),
+  );
   const sensor = (cls: string) =>
     all.find((id) => domainOf(id) === "sensor" && hass && classOf(hass, id) === cls);
   return {
@@ -117,12 +178,33 @@ export function fillRoom(hass: Hass | undefined, room: Room): Filled {
           hass &&
           ["window", "door", "moisture", "smoke", "gas"].includes(String(classOf(hass, id))),
       ),
+    scenes: room.scenes ?? all.filter((id) => domainOf(id) === "scene"),
     all,
   };
 }
 
-/** Builds a pop-up from what a room has: lights, blinds and heating, switches, a graph. */
-export function roomPopup(f: Filled): PopupConfig {
+/** A scene's name without the room in front: "Kitchen Dinner" is "Dinner" in the kitchen. */
+export function shortName(hass: Hass | undefined, id: string, room: string): string {
+  const name = nameOf(hass, id);
+  const cut = name.toLowerCase().startsWith(`${room.toLowerCase()} `);
+  const rest = cut ? name.slice(room.length).replace(/^[\s:–-]+/, "") : "";
+  return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : name;
+}
+
+/** The pop-up of a room: the automatic one, the person's own cards, or both. */
+export function popupOf(f: Filled, hass?: Hass): PopupConfig {
+  const { popup, cards = [], only_my_cards } = f.room;
+  const auto = popup?.cards || only_my_cards ? [] : (roomPopup(f, hass).cards ?? []);
+  return {
+    title: f.name,
+    icon: f.icon,
+    ...popup,
+    cards: [...auto, ...(popup?.cards ?? []), ...cards],
+  };
+}
+
+/** What a room has: scenes, lights, blinds and heating, switches, a graph. */
+export function roomPopup(f: Filled, hass?: Hass): PopupConfig {
   const sliders = f.all.filter((id) =>
     ["cover", "fan", "media_player", "humidifier"].includes(domainOf(id)),
   );
@@ -147,6 +229,12 @@ export function roomPopup(f: Filled): PopupConfig {
           target: { entity_id: lights },
         },
       })),
+      ...flat,
+    });
+  if (f.scenes.length)
+    cards.push({
+      type: "custom:iridia-buttons",
+      buttons: f.scenes.map((entity) => ({ entity, name: shortName(hass, entity, f.name) })),
       ...flat,
     });
   if (lights.length)
@@ -176,12 +264,23 @@ export class IridiaRooms extends IridiaCard<Config> {
       list("rooms", "Rooms", roomOptions, "area", {
         subtitle: "name",
         help: "Empty: every area that has a temperature or a light.",
+        fill: (hass) =>
+          Object.keys(hass.areas ?? {}).filter((area) => {
+            const f = fillRoom(hass, { area });
+            return f.temperature || f.lights.length;
+          }),
       }),
       number("columns", "Columns", 1, 8, { help: "Empty: as many as fit." }),
       flag("temperature", "Temperature", true),
       flag("humidity", "Humidity", true),
       flag("lights", "Lights that are on", true),
       flag("light_button", "Light button", true, "Turns the lights of the room off, or all on."),
+      flag(
+        "scene_buttons",
+        "Scene buttons on the tile",
+        false,
+        "The first three scenes of the room.",
+      ),
       flag("alerts", "Open windows and leaks", true),
       flag(
         "color_by_comfort",
@@ -193,7 +292,7 @@ export class IridiaRooms extends IridiaCard<Config> {
         "room_popup",
         "Pop-up for each room",
         true,
-        "Lights, blinds, heating and a graph of the room.",
+        "Scenes, lights, blinds, heating, a graph and your own cards.",
       ),
       ...commonOptions,
       number("cold_below", "Cold below", -20, 40, { step: 0.5, default: 18, section: "look" }),
@@ -205,6 +304,11 @@ export class IridiaRooms extends IridiaCard<Config> {
     grid: { columns: 12, rows: "auto", min_columns: 4 },
   };
 
+  static properties = { ...IridiaCard.properties, ran: { state: true } };
+
+  /** The scene that was just started; shows a tick for a moment. */
+  private ran?: string;
+  private ranTimer?: ReturnType<typeof setTimeout>;
   private filled: Filled[] = [];
   private seen?: unknown[];
 
@@ -230,7 +334,44 @@ export class IridiaRooms extends IridiaCard<Config> {
   }
 
   protected watched(): (string | undefined)[] {
-    return this.fill().flatMap((f) => [f.temperature, f.humidity, ...f.lights, ...f.alerts]);
+    return this.fill().flatMap((f) => [
+      f.temperature,
+      f.humidity,
+      f.room.status,
+      ...f.lights,
+      ...f.alerts,
+    ]);
+  }
+
+  protected templates(): string[] {
+    return this.fill().flatMap((f) => (isTemplate(f.room.status_text) ? [f.room.status_text] : []));
+  }
+
+  /** The extra line of a room. */
+  private status(r: Room) {
+    if (!r.status && !r.status_text) return nothing;
+    const v = showValue(
+      this.hass,
+      { entity: r.status, second_text: r.status_text, rules: r.status_rules },
+      this.rendered,
+    );
+    const words = v.rule?.label ?? v.note ?? (v.unit ? `${v.text} ${v.unit}` : v.text);
+    return html`<span
+      class="soft status"
+      style=${v.rule?.color ? `color:${this.color(v.rule.color)}` : ""}
+    >
+      ${r.status_icon ? html`<ha-icon .icon=${r.status_icon}></ha-icon>` : nothing}
+      <span class="one">${words}</span>
+    </span>`;
+  }
+
+  private runScene(id: string): void {
+    const d = domainOf(id);
+    const service = d === "scene" || d === "script" ? "turn_on" : "press";
+    void this.hass?.callService?.(d, service, {}, { entity_id: id });
+    clearTimeout(this.ranTimer);
+    this.ran = id;
+    this.ranTimer = setTimeout(() => (this.ran = undefined), 1500);
   }
 
   private number(id: string | undefined, attribute: string) {
@@ -242,8 +383,7 @@ export class IridiaRooms extends IridiaCard<Config> {
   protected act(item: Tappable & { filled?: Filled }, g: Gesture): void {
     const f = item.filled;
     if (f && item[`${g}_action`]?.action === "iridia-room") {
-      const popup = f.room.popup ? { title: f.name, icon: f.icon, ...f.room.popup } : roomPopup(f);
-      layer().open(popup, { source: this, hass: this.hass });
+      layer().open(popupOf(f, this.hass), { source: this, hass: this.hass });
     } else super.act(item, g);
   }
 
@@ -259,10 +399,13 @@ export class IridiaRooms extends IridiaCard<Config> {
     const h = this.number(f.humidity, "current_humidity");
     const on = this.lightsOn(f);
     const alerts = c.alerts ? f.alerts.filter((id) => this.hass?.states[id]?.state === "on") : [];
-    const cold = c.color_by_comfort && t !== undefined && t < c.cold_below;
-    const warm = c.color_by_comfort && t !== undefined && t > c.warm_above;
-    const humid = c.color_by_comfort && h !== undefined && h > c.humid_above;
-    const hasPopup = !!f.room.popup || (c.room_popup && f.all.length + f.lights.length > 0);
+    const r = f.room;
+    const judge = c.color_by_comfort && !r.ignore_comfort;
+    const cold = judge && t !== undefined && t < (r.cold_below ?? c.cold_below);
+    const warm = judge && t !== undefined && t > (r.warm_above ?? c.warm_above);
+    const humid = judge && h !== undefined && h > (r.humid_above ?? c.humid_above);
+    const has = f.all.length + f.lights.length + f.scenes.length > 0;
+    const hasPopup = !!r.popup || !!r.cards?.length || (c.room_popup && has);
     const item = {
       ...tappable(
         { ...f.room, entity: f.temperature },
@@ -271,6 +414,7 @@ export class IridiaRooms extends IridiaCard<Config> {
       filled: f,
     };
     const button = c.light_button && f.lights.length > 0;
+    const scenes = c.scene_buttons ? f.scenes.slice(0, 3) : [];
     const parts = [
       c.humidity && h !== undefined
         ? html`<span class=${humid ? "humid" : ""}
@@ -284,7 +428,8 @@ export class IridiaRooms extends IridiaCard<Config> {
     const reachable = f.lights.some((id) => !isUnavailable(this.hass?.states[id]));
     return html`<div class="cell">
       <button
-        class="tile room ${c.lights && on.length ? "lit" : ""} ${button ? "with" : ""}"
+        class="tile room ${c.lights && on.length ? "lit" : ""}"
+        style=${`padding-bottom:${13 + 53 * (Number(button) + Number(scenes.length > 0))}px`}
         ?disabled=${!canTap(item)}
         ${this.press(item)}
       >
@@ -292,11 +437,16 @@ export class IridiaRooms extends IridiaCard<Config> {
         ${
           c.temperature
             ? html`<b class="big ${cold ? "cold" : warm ? "warm" : ""}"
-                >${t === undefined ? "–" : html`${formatNumber(this.hass, t, 1)}°`}</b
+                >${t === undefined ? "–" : html`${formatNumber(this.hass, t, 1)}°`}${
+                  r.temperature_note
+                    ? html`<small class="soft"> ${r.temperature_note}</small>`
+                    : nothing
+                }</b
               >`
             : nothing
         }
         <span class="soft sub">${parts}</span>
+        ${this.status(r)}
         ${alerts.map(
           (id) =>
             html`<span class="alert one"
@@ -304,6 +454,23 @@ export class IridiaRooms extends IridiaCard<Config> {
             >`,
         )}
       </button>
+      ${
+        scenes.length
+          ? html`<div class="scenes ${button ? "up" : ""}">
+              ${scenes.map((id) => {
+                const name = shortName(this.hass, id, f.name);
+                return html`<button
+                  title=${name}
+                  aria-label=${`${f.name}: ${name}`}
+                  @click=${() => this.runScene(id)}
+                >
+                  <ha-icon .icon=${this.ran === id ? "mdi:check" : iconOf(this.hass, id)}></ha-icon>
+                  ${scenes.length === 1 ? html`<span class="one">${name}</span>` : nothing}
+                </button>`;
+              })}
+            </div>`
+          : nothing
+      }
       ${
         button
           ? html`<button
@@ -400,8 +567,39 @@ export class IridiaRooms extends IridiaCard<Config> {
       .alert {
         font-size: 14px;
       }
-      .room.with {
-        padding-bottom: 66px;
+      .big small {
+        font-weight: 400;
+      }
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        --mdc-icon-size: 18px;
+      }
+      .scenes {
+        position: absolute;
+        inset: auto 10px 10px;
+        display: flex;
+        gap: 6px;
+      }
+      .scenes.up {
+        bottom: 62px;
+      }
+      .scenes button {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 44px;
+        padding: 0 8px;
+        border-radius: 14px;
+        border: 1px solid var(--ir-track);
+        font-weight: 600;
+        --mdc-icon-size: 20px;
+      }
+      .scenes button:active {
+        background: var(--ir-track);
       }
       .bulb {
         position: absolute;

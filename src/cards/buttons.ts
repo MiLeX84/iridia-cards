@@ -88,7 +88,8 @@ export class IridiaButtons extends IridiaCard<Config> {
   static properties = { ...IridiaCard.properties, armed: { state: true }, done: { state: true } };
 
   private armed?: Tappable;
-  private done?: string;
+  /** Just ran; shows a tick for a moment. */
+  private done?: Tappable;
   private timer?: ReturnType<typeof setTimeout>;
   private list: Button[] = [];
 
@@ -132,6 +133,11 @@ export class IridiaButtons extends IridiaCard<Config> {
       return;
     }
     this.armed = undefined;
+    // A scene has no state to show, so the button itself says that it ran.
+    if (g === "tap" && item.entity && canRun(item.entity)) {
+      this.done = item;
+      this.timer = setTimeout(() => (this.done = undefined), 1500);
+    }
     super.act(item, g);
   }
 
@@ -146,7 +152,10 @@ export class IridiaButtons extends IridiaCard<Config> {
         const on = b.entity ? isActive(this.hass?.states[b.entity]) : false;
         const name = b.name ?? (b.entity ? nameOf(this.hass, b.entity) : "Button");
         const armed = this.armed === b;
-        const ic = b.icon ?? (b.entity ? iconOf(this.hass, b.entity) : "mdi:gesture-tap");
+        const ic =
+          this.done === b
+            ? "mdi:check"
+            : (b.icon ?? (b.entity ? iconOf(this.hass, b.entity) : "mdi:gesture-tap"));
         return html`<button
           class="b ${on ? "on" : ""} ${armed ? "arm" : ""}"
           style=${b.color ? `--ir-accent:${this.color(b.color)}` : ""}

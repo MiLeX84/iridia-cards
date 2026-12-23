@@ -49,6 +49,23 @@ export interface ValueOptions {
   unit?: string;
 }
 
+const POWERS: Record<string, [kind: string, size: number]> = {
+  W: ["power", 1],
+  kW: ["power", 1e3],
+  MW: ["power", 1e6],
+  Wh: ["energy", 1],
+  kWh: ["energy", 1e3],
+  MWh: ["energy", 1e6],
+  GWh: ["energy", 1e9],
+};
+
+/** What to multiply by to go from one unit of power or energy to another, else 1. */
+export function unitFactor(from: unknown, to: unknown): number {
+  const a = POWERS[String(from).trim()];
+  const b = POWERS[String(to).trim()];
+  return a && b && a[0] === b[0] ? a[1] / b[1] : 1;
+}
+
 /** An entity's state or attribute, ready to show, in the person's number format. */
 export function readValue(hass: Hass | undefined, id?: string, o: ValueOptions = {}): Value {
   const e = id ? hass?.states[id] : undefined;
@@ -58,7 +75,10 @@ export function readValue(hass: Hass | undefined, id?: string, o: ValueOptions =
   }
   const raw = o.attribute ? e.attributes[o.attribute] : e.state;
   if (raw === undefined || raw === null) return { text: "–", unit: "", available: false };
-  const num = toNumber(raw);
+  const native = (e.attributes.unit_of_measurement as string | undefined) ?? "";
+  const factor = o.attribute ? 1 : unitFactor(native, o.unit);
+  const read = toNumber(raw);
+  const num = read === undefined ? undefined : read * factor;
   const unit =
     o.unit ??
     (o.attribute ? "" : ((e.attributes.unit_of_measurement as string | undefined) ?? "").trim());
@@ -66,8 +86,9 @@ export function readValue(hass: Hass | undefined, id?: string, o: ValueOptions =
     const text = o.attribute ? String(raw) : formatState(hass, e);
     return { text, unit: o.unit ?? "", available: true };
   }
-  const native = o.attribute ? undefined : nativeDecimals(hass, e);
-  return { text: formatNumber(hass, num, o.decimals ?? native), unit, num, available: true };
+  // The sensor's own number of decimals suits only its own unit.
+  const own = o.attribute || factor !== 1 ? undefined : nativeDecimals(hass, e);
+  return { text: formatNumber(hass, num, o.decimals ?? own), unit, num, available: true };
 }
 
 /** Decimals that Home Assistant shows for this sensor (its display precision). */

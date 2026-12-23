@@ -152,6 +152,23 @@ export const PERIOD_MS: Record<Period, number> = {
 };
 
 /** Averages points into at most `n` buckets, so a busy sensor stays quick to draw. */
+/** SVG path of a small line without axes, in a box of `w` by `h`. */
+export function sparkline(points: Point[], w: number, h: number): string {
+  if (points.length < 2) return "";
+  const values = points.map((p) => p[1]);
+  const low = Math.min(...values);
+  const range = Math.max(...values) - low || 1;
+  const [first] = points[0];
+  const time = points[points.length - 1][0] - first || 1;
+  return points
+    .map(([t, v], i) => {
+      const x = ((t - first) / time) * w;
+      const y = h - 2 - ((v - low) / range) * (h - 4);
+      return `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join("");
+}
+
 export function thin(points: Point[], n: number): Point[] {
   if (points.length <= n) return points;
   const t0 = points[0][0];

@@ -61,7 +61,7 @@ const itemOptions: Options = [
   number("max", "Full at", -100000, 100000, { step: 0.1, help: "Empty: 100." }),
   entity("max_entity", "Or: full at the value of", ["sensor", "input_number", "number"]),
   text("attribute", "Attribute"),
-  text("unit", "Unit"),
+  text("unit", "Unit", { help: "MWh, Wh, MW and W are converted to the kWh or kW chosen here." }),
   number("decimals", "Decimals", 0, 5),
   list("rules", "Colour rules", ruleOptions, "color", { subtitle: "label" }),
   action("tap_action", "Tap"),

@@ -9,7 +9,7 @@ import {
   type Tappable,
 } from "./actions";
 import { brightness, color, cssSafe } from "./colors";
-import type { CardConfig, Hass } from "./ha";
+import type { CardConfig, Hass, Unsubscribe } from "./ha";
 import { feedHass, layer } from "./layer";
 import { lookOptions, lookVars, type LookConfig } from "./looks";
 import {
@@ -91,6 +91,9 @@ export abstract class IridiaCard<C extends BaseConfig = BaseConfig> extends LitE
   private isOut = false;
   private themeSeen?: unknown;
   private vars: string[] = [];
+  /** Results of the templates, by template. */
+  protected rendered: Record<string, string> = {};
+  private templateSubs = new Map<string, Promise<Unsubscribe | undefined>>();
 
   /** Entities whose change needs a new drawing. */
   protected abstract watched(): (string | undefined)[];
@@ -104,6 +107,11 @@ export abstract class IridiaCard<C extends BaseConfig = BaseConfig> extends LitE
     this.written = config;
     this.config = withDefaults(info.options, config) as C;
     this.configured();
+  }
+
+  /** Templates that Home Assistant has to work out for this card. */
+  protected templates(): string[] {
+    return [];
   }
 
   /** Called after each new config. */
@@ -120,6 +128,42 @@ export abstract class IridiaCard<C extends BaseConfig = BaseConfig> extends LitE
   disconnectedCallback(): void {
     super.disconnectedCallback();
     layer().removeEventListener("change", this.layerChanged);
+    this.follow([]);
+  }
+
+  protected updated(_changed: PropertyValues): void {
+    if (this.isConnected) this.follow(this.templates());
+  }
+
+  /** Listens to exactly these templates; Home Assistant sends each new result. */
+  private follow(templates: string[]): void {
+    const connection = this.hass?.connection;
+    for (const [t, sub] of this.templateSubs) {
+      if (templates.includes(t)) continue;
+      this.templateSubs.delete(t);
+      void sub.then((stop) => stop?.());
+    }
+    if (!connection) return;
+    for (const template of new Set(templates)) {
+      if (this.templateSubs.has(template)) continue;
+      const sub = connection.subscribeMessage<{ result?: unknown; error?: string }>(
+        (m) => {
+          if (m.error !== undefined) console.warn("Iridia: template error:", m.error);
+          else {
+            this.rendered = { ...this.rendered, [template]: String(m.result ?? "").trim() };
+            this.requestUpdate();
+          }
+        },
+        { type: "render_template", template, report_errors: true },
+      );
+      this.templateSubs.set(
+        template,
+        sub.catch((err: unknown) => {
+          console.warn("Iridia: template failed:", err);
+          return undefined;
+        }),
+      );
+    }
   }
 
   private layerChanged = (): void => {

@@ -7,7 +7,7 @@ import {
   type BaseConfig,
   type CardInfo,
 } from "../core/card";
-import { formatDay, formatTime, readValue } from "../core/format";
+import { formatDay, formatTime } from "../core/format";
 import { isUnavailable, nameOf, pick } from "../core/ha";
 import { shell } from "../core/looks";
 import {
@@ -18,31 +18,30 @@ import {
   icon,
   items,
   list,
-  number,
   text,
   type Options,
 } from "../core/options";
-import { iconOf, matchRule, ruleOptions, type Rule } from "../core/tone";
+import { iconOf, matchRule, whenOptions, type Rule } from "../core/tone";
+import { fillText, showValue, templatesOf, valueOptions, type ValueItem } from "../core/value";
 
-interface Item extends Tappable {
-  entity: string;
+interface Item extends Tappable, ValueItem {
+  entity?: string;
   name?: string;
   icon?: string;
   color?: string;
-  attribute?: string;
-  unit?: string;
-  decimals?: number;
-  rules?: Rule[];
 }
 
 interface Alert extends Tappable {
   entity: string;
+  entities?: string[];
   name?: string;
   icon?: string;
   color?: string;
   above?: number;
   below?: number;
-  state?: string;
+  state?: Rule["state"];
+  state_not?: Rule["state_not"];
+  important?: boolean;
 }
 
 interface Config extends BaseConfig {
@@ -55,29 +54,37 @@ interface Config extends BaseConfig {
   icons: boolean;
 }
 
-const valueOptions: Options = [
-  entity("entity", "Entity", undefined, { required: true }),
+const itemOptions: Options = [
+  entity("entity", "Entity"),
   text("name", "Name"),
   icon(),
   colour(),
-  text("attribute", "Attribute"),
-  text("unit", "Unit"),
-  number("decimals", "Decimals", 0, 5),
-  list("rules", "Colour rules", ruleOptions, "color", { subtitle: "label" }),
+  ...valueOptions,
   action("tap_action", "Tap"),
   action("hold_action", "Hold"),
 ];
 
 const alertOptions: Options = [
-  entity("entity", "Entity", undefined, { required: true }),
-  text("name", "Text", { help: "{value} is replaced by the value." }),
+  entity("entity", "Entity"),
+  {
+    name: "entities",
+    label: "Or: the same check on more entities",
+    selector: { entity: { multiple: true } },
+  },
+  text("name", "Text", {
+    help: "{value} is the value, {name} an attribute of that name, {entity} the name of the entity.",
+  }),
   icon(),
   colour(),
-  number("above", "Shows above", -100000, 100000, { step: 0.1 }),
-  number("below", "Shows below", -100000, 100000, { step: 0.1 }),
-  text("state", "Shows at this state", {
-    help: "Empty: shows when on, open, unlocked or a problem.",
-  }),
+  ...whenOptions.map((o) => ({
+    ...o,
+    label: `Shows ${o.label.replace("Or: ", "at ").toLowerCase()}`,
+  })),
+  {
+    ...flag("important", "Important", false),
+    section: "content",
+    help: "Comes first, and also shows when the entity is offline.",
+  },
   action("tap_action", "Tap"),
 ];
 
@@ -103,7 +110,7 @@ export class IridiaGlance extends IridiaCard<Config> {
       "A page title or greeting, a few key values, and alerts that only show when they matter.",
     options: [
       text("title", "Title", { help: "Empty: a greeting for the time of day." }),
-      list("values", "Values", valueOptions, "entity", { subtitle: "name" }),
+      list("values", "Values", itemOptions, "entity", { subtitle: "name" }),
       list("alerts", "Alerts", alertOptions, "entity", { subtitle: "name" }),
       text("all_good", "Text without alerts", { help: "For example: All is well." }),
       flag("greeting", "Greeting", true, "Used when there is no title."),
@@ -126,11 +133,20 @@ export class IridiaGlance extends IridiaCard<Config> {
 
   protected configured(): void {
     this.values = items<Item>(this.config.values);
-    this.alerts = items<Alert>(this.config.alerts);
+    this.alerts = items<Alert>(this.config.alerts)
+      .flatMap((a) => (a.entities ?? [a.entity]).map((entity) => ({ ...a, entity })))
+      .sort((a, b) => Number(!!b.important) - Number(!!a.important));
   }
 
-  protected watched(): string[] {
-    return [...this.values, ...this.alerts].map((i) => i.entity);
+  protected watched(): (string | undefined)[] {
+    return [
+      ...this.values.flatMap((i) => [i.entity, i.second]),
+      ...this.alerts.map((a) => a.entity),
+    ];
+  }
+
+  protected templates(): string[] {
+    return this.values.flatMap(templatesOf);
   }
 
   connectedCallback(): void {
@@ -155,9 +171,10 @@ export class IridiaGlance extends IridiaCard<Config> {
 
   private shows(a: Alert): boolean {
     const e = this.hass?.states[a.entity];
-    if (!e || isUnavailable(e)) return false;
-    if (a.above !== undefined || a.below !== undefined || a.state !== undefined)
-      return !!matchRule([{ above: a.above, below: a.below, state: a.state }], e.state);
+    if (isUnavailable(e) || !e) return !!a.important && !!this.hass;
+    const { above, below, state, state_not } = a;
+    if ([above, below, state, state_not].some((x) => x !== undefined))
+      return !!matchRule([{ above, below, state, state_not }], e.state);
     return ALARM.has(e.state);
   }
 
@@ -194,11 +211,11 @@ export class IridiaGlance extends IridiaCard<Config> {
   }
 
   private value(i: Item) {
-    const v = readValue(this.hass, i.entity, i);
-    const e = this.hass?.states[i.entity];
-    const rule = matchRule(i.rules, i.attribute ? e?.attributes[i.attribute] : e?.state);
+    const v = showValue(this.hass, i, this.rendered);
+    const { rule } = v;
     const col = rule?.color ?? i.color;
-    return html`<button class="n" ${this.press(tappable(i))}>
+    const item = tappable(i);
+    return html`<button class="n" ?disabled=${!canTap(item)} ${this.press(item)}>
       <span class="soft">
         ${
           this.config.icons
@@ -207,20 +224,22 @@ export class IridiaGlance extends IridiaCard<Config> {
                 .icon=${i.icon ?? iconOf(this.hass, i.entity)}
               ></ha-icon>`
             : nothing
-        }${i.name ?? nameOf(this.hass, i.entity)}
+        }${i.name ?? (i.entity ? nameOf(this.hass, i.entity) : "")}
       </span>
-      <span class="big" style=${col && !this.config.icons ? `color:${this.color(col)}` : ""}
+      <span
+        class="big ${v.old ? "old" : ""}"
+        style=${col && (rule?.color || !this.config.icons) ? `color:${this.color(col)}` : ""}
         >${rule?.label ?? v.text}${v.unit && !rule?.label ? html`<small>${v.unit}</small>` : nothing}</span
       >
+      ${v.note ? html`<span class="soft">${v.note}</span>` : nothing}
     </button>`;
   }
 
   private chip(a: Alert) {
-    const v = readValue(this.hass, a.entity);
-    const value = `${v.text}${v.unit ? ` ${v.unit}` : ""}`;
-    const label = a.name
-      ? a.name.replace("{value}", value)
-      : `${nameOf(this.hass, a.entity)}: ${value}`;
+    const name = nameOf(this.hass, a.entity);
+    const words = (a.name ?? "{entity}: {value}").replaceAll("{entity}", name);
+    const offline = isUnavailable(this.hass?.states[a.entity]);
+    const label = offline ? `${name} is offline` : fillText(this.hass, words, a.entity);
     const item = tappable(a);
     return html`<button
       class="chip"
@@ -269,6 +288,9 @@ export class IridiaGlance extends IridiaCard<Config> {
       }
       .big {
         font-size: 25px;
+      }
+      .old {
+        opacity: 0.6;
       }
       .chips {
         display: flex;

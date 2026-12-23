@@ -1,4 +1,4 @@
-import { css, html, nothing } from "lit";
+import { css, html, nothing, svg } from "lit";
 import { canTap, tappable, type Gesture, type Tappable } from "../core/actions";
 import {
   IridiaCard,
@@ -10,10 +10,13 @@ import {
 } from "../core/card";
 import { lightColor } from "../core/control";
 import { formatRelative, readValue } from "../core/format";
+import { loadStates, spanOf, sparkline, thin, type Point } from "../core/series";
+import { showValue, templatesOf, valueOptions, type ValueItem } from "../core/value";
 import { domainOf, isUnavailable, nameOf, pick } from "../core/ha";
 import { shell } from "../core/looks";
 import {
   action,
+  choice,
   colour,
   entity,
   flag,
@@ -31,23 +34,23 @@ import {
   isActive,
   isStateful,
   matchRule,
-  ruleOptions,
+  whenOptions,
   type Rule,
 } from "../core/tone";
 
-interface Item extends Tappable {
-  entity: string;
+interface Item extends Tappable, ValueItem {
   name?: string;
   icon?: string;
   color?: string;
-  attribute?: string;
-  unit?: string;
-  decimals?: number;
   bar?: boolean;
+  bar_min?: number;
   bar_max?: number;
+  bar_target?: string;
+  graph?: boolean;
+  switch?: boolean;
   wide?: boolean;
-  rules?: Rule[];
   confirm?: boolean;
+  show_when?: (Rule & { entity?: string })[];
 }
 
 interface Config extends BaseConfig {
@@ -59,28 +62,39 @@ interface Config extends BaseConfig {
   last_changed: boolean;
   color_when_on: boolean;
   vertical: boolean;
+  controls: boolean;
+  layout: "tiles" | "rows";
   lock: boolean;
+  lock_entity?: string;
 }
 
 const itemOptions: Options = [
-  entity("entity", "Entity", undefined, { required: true }),
+  entity("entity", "Entity"),
   text("name", "Name"),
   icon(),
   colour(),
-  text("attribute", "Attribute", { help: "Shows an attribute instead of the state." }),
-  text("unit", "Unit"),
-  number("decimals", "Decimals", 0, 5),
+  {
+    ...flag("switch", "Switch at the side", false, "A tap on the rest opens the details."),
+    section: "content",
+  },
+  { ...flag("graph", "Small graph of the last 24 hours", false), section: "content" },
   { ...flag("bar", "Bar under the value", false), section: "content" },
-  number("bar_max", "Bar is full at", 0, 100000, { step: 0.1 }),
+  number("bar_min", "Bar is empty at", -100000, 100000, { step: 0.1 }),
+  number("bar_max", "Bar is full at", -100000, 100000, { step: 0.1 }),
+  entity("bar_target", "Mark on the bar"),
   { ...flag("wide", "Two columns wide", false), section: "content" },
   { ...flag("confirm", "Second tap to confirm", false), section: "content" },
   action("tap_action", "Tap"),
   action("hold_action", "Hold"),
   action("double_tap_action", "Double tap"),
-  list("rules", "Colour rules", ruleOptions, "color", {
-    subtitle: "label",
-    help: "Colours by value. The last rule that fits wins.",
-  }),
+  ...valueOptions,
+  list(
+    "show_when",
+    "Show only when",
+    [entity("entity", "Entity", undefined, { help: "Empty: the tile's own." }), ...whenOptions],
+    "entity",
+    { subtitle: "state", help: "The tile shows when all of these are true." },
+  ),
 ];
 
 export class IridiaTiles extends IridiaCard<Config> {
@@ -92,13 +106,26 @@ export class IridiaTiles extends IridiaCard<Config> {
     options: [
       ...headOptions,
       list("entities", "Entities", itemOptions, "entity", { required: true, subtitle: "name" }),
+      choice(
+        "layout",
+        "Layout",
+        [
+          ["tiles", "Tiles"],
+          ["rows", "Rows: name left, value right"],
+        ],
+        "tiles",
+      ),
       number("columns", "Columns", 1, 8, { help: "Empty: as many as fit." }),
+      entity("lock_entity", "Padlock uses this helper", ["input_boolean", "switch"], {
+        help: "The tiles are unlocked for everyone while it is on.",
+      }),
       flag("icons", "Icons", true),
       flag("names", "Names", true),
       flag("values", "Values", true),
       flag("last_changed", "Time of the last change", false),
       flag("color_when_on", "Colour what is on", true),
       flag("vertical", "Icon on top", false),
+      flag("controls", "Sliders and lists", true, "To change a number or a choice on the tile."),
       flag(
         "lock",
         "Padlock",
@@ -125,9 +152,15 @@ export class IridiaTiles extends IridiaCard<Config> {
     ...IridiaCard.properties,
     armed: { state: true },
     open: { state: true },
+    lines: { state: true },
+    drag: { state: true },
   };
 
-  private armed?: string;
+  private lines: Record<string, Point[]> = {};
+  private loaded?: string;
+  /** The number under the finger, before it is sent. */
+  private drag?: { id: string; value: number };
+  private armed?: Item;
   private open = false;
   private armTimer?: ReturnType<typeof setTimeout>;
   private lockTimer?: ReturnType<typeof setTimeout>;
@@ -138,13 +171,58 @@ export class IridiaTiles extends IridiaCard<Config> {
     this.list = items<Item>(this.config.entities);
   }
 
-  protected watched(): string[] {
-    return this.list.map((i) => i.entity);
+  protected watched(): (string | undefined)[] {
+    return [
+      this.config.lock_entity,
+      ...this.list.flatMap((i) => [
+        i.entity,
+        i.second,
+        i.bar_target,
+        ...(i.show_when ?? []).map((w) => w.entity),
+      ]),
+    ];
+  }
+
+  protected templates(): string[] {
+    return this.list.flatMap(templatesOf);
+  }
+
+  protected updated(changed: Map<string, unknown>): void {
+    super.updated(changed);
+    void this.loadLines();
+  }
+
+  /** One call for the small graphs of all tiles, again every five minutes. */
+  private async loadLines(): Promise<void> {
+    const ids = this.list.flatMap((i) => (i.graph && i.entity ? [i.entity] : []));
+    if (!ids.length || !this.hass) return;
+    const key = `${ids.join()}@${Math.floor(Date.now() / 300_000)}`;
+    if (this.loaded === key) return;
+    this.loaded = key;
+    try {
+      const all = await loadStates(
+        this.hass,
+        ids.map((entity) => ({ entity })),
+        spanOf("24h"),
+      );
+      this.lines = Object.fromEntries(ids.map((id, n) => [id, thin(all[n], 60)]));
+    } catch (err) {
+      console.warn("Iridia: the small graphs could not be loaded:", err);
+    }
+  }
+
+  private shows(i: Item): boolean {
+    return (i.show_when ?? []).every((w) => {
+      const id = w.entity ?? i.entity;
+      return !!matchRule([w], id ? this.hass?.states[id]?.state : undefined);
+    });
   }
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.clock = setInterval(() => this.config?.last_changed && this.requestUpdate(), 60_000);
+    this.clock = setInterval(() => {
+      if (!document.hidden) this.requestUpdate();
+    }, 60_000);
   }
 
   disconnectedCallback(): void {
@@ -157,27 +235,41 @@ export class IridiaTiles extends IridiaCard<Config> {
   }
 
   protected extra(): unknown {
-    if (!this.config.lock) return nothing;
+    const helper = this.config.lock_entity;
+    if (!this.config.lock && !helper) return nothing;
+    const open = this.unlocked();
     return html`<button
       class="icon"
-      aria-pressed=${this.open}
-      aria-label=${this.open ? "Lock the tiles" : "Unlock the tiles"}
+      aria-pressed=${open}
+      aria-label=${open ? "Lock the tiles" : "Unlock the tiles"}
       @click=${() => {
+        if (helper) {
+          void this.hass?.callService?.("homeassistant", "toggle", {}, { entity_id: helper });
+          return;
+        }
         this.open = !this.open;
         clearTimeout(this.lockTimer);
         if (this.open) this.lockTimer = setTimeout(() => (this.open = false), 60_000);
       }}
     >
-      <ha-icon .icon=${this.open ? "mdi:lock-open-variant" : "mdi:lock"}></ha-icon>
+      <ha-icon .icon=${open ? "mdi:lock-open-variant" : "mdi:lock"}></ha-icon>
     </button>`;
   }
 
+  private unlocked(): boolean {
+    const { lock, lock_entity } = this.config;
+    if (lock_entity) return this.hass?.states[lock_entity]?.state === "on";
+    return !lock || this.open;
+  }
+
   protected heading(): string | undefined {
-    return this.config.title ?? (this.config.lock ? "Tiles" : undefined);
+    const { title, lock, lock_entity } = this.config;
+    return title ?? (lock || lock_entity ? "Tiles" : undefined);
   }
 
   private action(i: Item): Tappable {
     const e = i.entity;
+    if (!e || i.switch) return tappable(i);
     if (canRun(e)) {
       const d = domainOf(e);
       const service = d === "scene" || d === "script" ? `${d}.turn_on` : `${d}.press`;
@@ -194,48 +286,156 @@ export class IridiaTiles extends IridiaCard<Config> {
   private changes = (i: Tappable): boolean =>
     !["more-info", "navigate", "url", "popup", "none", undefined].includes(i.tap_action?.action);
 
+  /** A switch, slider or list on the tile itself. */
+  private control(i: Item, locked: boolean, name: string): "side" | "below" | undefined {
+    const e = i.entity ? this.hass?.states[i.entity] : undefined;
+    if (!e || !i.entity || isUnavailable(e)) return undefined;
+    if (i.switch && canToggle(i.entity)) return "side";
+    if (!this.config.controls || locked || i.attribute || i.template || name === "")
+      return undefined;
+    return ["number", "input_number", "select", "input_select"].includes(domainOf(i.entity))
+      ? "below"
+      : undefined;
+  }
+
+  private call(service: string, id: string, data: Record<string, unknown> = {}): void {
+    const domain = service === "toggle" ? "homeassistant" : domainOf(id);
+    void this.hass?.callService?.(domain, service, data, { entity_id: id });
+  }
+
+  private sideSwitch(i: Item, on: boolean, locked: boolean, name: string) {
+    return html`<button
+      class="sw ${on ? "on" : ""}"
+      role="switch"
+      aria-checked=${on}
+      aria-label=${name}
+      ?disabled=${locked}
+      @click=${() => {
+        if (i.confirm && this.armed !== i) return this.arm(i);
+        this.armed = undefined;
+        this.call("toggle", i.entity!);
+      }}
+    ></button>`;
+  }
+
+  private changer(i: Item, name: string) {
+    const id = i.entity!;
+    const e = this.hass!.states[id];
+    const a = e.attributes;
+    if (domainOf(id).endsWith("select"))
+      return html`<select
+        aria-label=${name}
+        @change=${(ev: Event) =>
+          this.call("select_option", id, { option: (ev.target as HTMLSelectElement).value })}
+      >
+        ${((a.options as string[] | undefined) ?? []).map(
+          (o) =>
+            html`<option .value=${o} ?selected=${o === e.state}>
+              ${this.hass?.formatEntityState?.(e, o) ?? o}
+            </option>`,
+        )}
+      </select>`;
+    const value = this.drag?.id === id ? this.drag.value : Number(e.state);
+    const min = Number(a.min ?? 0);
+    const max = Number(a.max ?? 100);
+    const read = (ev: Event) => Number((ev.target as HTMLInputElement).value);
+    return html`<input
+      type="range"
+      aria-label=${name}
+      min=${min}
+      max=${max}
+      step=${Number(a.step ?? 1)}
+      style="--p:${(value - min) / (max - min || 1)}"
+      .value=${String(value)}
+      @input=${(ev: Event) => (this.drag = { id, value: read(ev) })}
+      @change=${(ev: Event) => {
+        this.call("set_value", id, { value: read(ev) });
+        // The new state arrives a moment later; until then keep what was chosen.
+        setTimeout(() => (this.drag = undefined), 1000);
+      }}
+    />`;
+  }
+
+  private bar(i: Item, num: number | undefined, col: string) {
+    if (!i.bar || num === undefined) return nothing;
+    const min = i.bar_min ?? 0;
+    const max = i.bar_max ?? 100;
+    const part = (v: number) => Math.min(1, Math.max(0, (v - min) / (max - min || 1)));
+    const target = i.bar_target ? readValue(this.hass, i.bar_target).num : undefined;
+    return html`<i class="bar" style="--p:${part(num)};--c:${col}"
+      >${target === undefined ? nothing : html`<i style="--p:${part(target)}"></i>`}</i
+    >`;
+  }
+
+  private line(i: Item, col: string) {
+    const d = i.graph && i.entity ? sparkline(this.lines[i.entity] ?? [], 100, 30) : "";
+    if (!d) return nothing;
+    return html`<svg
+      class="line"
+      style="--c:${col}"
+      viewBox="0 0 100 30"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      ${svg`<path class="area" d="${d}L100 30L0 30Z" /><path d=${d} />`}
+    </svg>`;
+  }
+
   private tile(i: Item) {
     const c = this.config;
-    const e = this.hass?.states[i.entity];
-    const item = this.action(i);
+    const id = i.entity ?? "";
+    const e = this.hass?.states[id];
+    const item = { ...this.action(i), source: i };
     const changes = this.changes(item);
-    const locked = c.lock && !this.open && changes;
-    const v = readValue(this.hass, i.entity, i);
-    const rule = matchRule(i.rules, i.attribute ? e?.attributes[i.attribute] : e?.state);
+    const shut = !this.unlocked();
+    const v = showValue(this.hass, i, this.rendered);
+    const { rule } = v;
     const on = isActive(e);
     const base = i.color
       ? this.color(i.color)
-      : (lightColor(e) ?? (rule ? this.color(rule.color) : "var(--ir-accent)"));
+      : (lightColor(e) ?? (rule?.color ? this.color(rule.color) : "var(--ir-accent)"));
     const col = rule?.color ? this.color(rule.color) : base;
-    const lit = on && c.color_when_on && (canToggle(i.entity) || !!rule);
-    const name = i.name ?? (e ? nameOf(this.hass, i.entity) : i.entity);
-    const max = i.bar_max ?? 100;
-    const armed = this.armed === i.entity;
-    const showValue = c.values && !canRun(i.entity);
-    const text = rule?.label ?? v.text;
-    const big = v.num !== undefined && !isStateful(i.entity);
+    const lit = on && c.color_when_on && (canToggle(id) || !!rule);
+    const name = i.name ?? (e ? nameOf(this.hass, id) : id);
+    const armed = this.armed === i;
+    const control = this.control(i, shut, name);
+    const locked = shut && (changes || control === "side");
+    const showValueLine = c.values && !!(id || i.template) && !canRun(id) && !i.switch;
+    const dragged = this.drag?.id === id ? this.drag.value : undefined;
+    const words =
+      dragged !== undefined
+        ? readValue({ ...this.hass!, states: { [id]: { ...e!, state: String(dragged) } } }, id, i)
+            .text
+        : (rule?.label ?? v.text);
+    const big = v.num !== undefined && !isStateful(id);
     const body = html`
+      ${this.line(i, col)}
       ${
-        c.icons
+        c.icons && (i.icon || id)
           ? html`<ha-icon
-              style=${lit || i.color || rule ? `color:${this.inkOf(col)}` : ""}
-              .icon=${locked ? "mdi:lock-outline" : (i.icon ?? iconOf(this.hass, i.entity))}
+              style=${lit || i.color || rule?.color ? `color:${this.inkOf(col)}` : ""}
+              .icon=${locked ? "mdi:lock-outline" : (i.icon ?? iconOf(this.hass, id))}
             ></ha-icon>`
           : nothing
       }
       <span class="txt">
-        ${c.names ? html`<span class="name one">${name}</span>` : nothing}
-        ${
-          armed
-            ? html`<b class="one">Tap again</b>`
-            : showValue
-              ? html`<b
-                  class="one num ${big ? "big" : ""}"
-                  style=${rule?.color && !lit ? `color:${this.inkOf(col)}` : ""}
-                  >${text}${v.unit && !rule?.label ? html`<small> ${v.unit}</small>` : nothing}</b
-                >`
-              : nothing
-        }
+        <span class="words">
+          ${c.names ? html`<span class="name one">${name}</span>` : nothing}
+          ${
+            armed
+              ? html`<b class="one">Tap again</b>`
+              : showValueLine
+                ? html`<b
+                    class="one num ${big ? "big" : ""} ${v.old ? "old" : ""}"
+                    style=${rule?.color && !lit ? `color:${this.inkOf(col)}` : ""}
+                    >${words}${
+                      v.unit && !rule?.label ? html`<small> ${v.unit}</small>` : nothing
+                    }</b
+                  >`
+                : nothing
+          }
+        </span>
+        ${v.note ? html`<small class="soft second">${v.note}</small>` : nothing}
         ${
           c.last_changed && e
             ? html`<small class="soft one"
@@ -244,38 +444,39 @@ export class IridiaTiles extends IridiaCard<Config> {
             : nothing
         }
       </span>
-      ${
-        i.bar && v.num !== undefined
-          ? html`<i
-              class="bar"
-              style="--p:${Math.min(1, Math.max(0, v.num / max))};--c:${col}"
-            ></i>`
-          : nothing
-      }
+      ${control === "side" ? this.sideSwitch(i, on, locked, name) : nothing}
+      ${control === "below" ? this.changer(i, name) : nothing} ${this.bar(i, v.num, col)}
     `;
-    const cls = `tile t ${lit ? "lit" : ""} ${c.vertical ? "vert" : ""} ${i.wide ? "wide" : ""} ${armed ? "arm" : ""}`;
+    const cls = `tile t ${lit ? "lit" : ""} ${c.vertical ? "vert" : ""} ${i.wide ? "wide" : ""} ${armed ? "arm" : ""} ${control ?? ""}`;
     const style = `--c:${col}`;
-    if (!e) return html`<div class="${cls} gone" title="Not found">${body}</div>`;
+    if (id && !e) return html`<div class="${cls} gone" title="Not found">${body}</div>`;
     if (!canTap(item)) return html`<div class=${cls} style=${style}>${body}</div>`;
+    // A button cannot hold another control, so here it lies under the rest.
+    if (control)
+      return html`<div class=${cls} style=${style}>
+        <button class="under" aria-label=${name} ${this.press(item)}></button>${body}
+      </div>`;
     return html`<button
       class=${cls}
       style=${style}
       ?disabled=${locked}
-      aria-pressed=${canToggle(i.entity) ? on : nothing}
+      aria-pressed=${canToggle(id) && !i.switch ? on : nothing}
       ${this.press(item)}
     >
       ${body}
     </button>`;
   }
 
-  /** With `confirm`, the first tap only asks for a second one. */
-  protected act(item: Tappable & Partial<Item>, g: Gesture): void {
+  private arm(i: Item): void {
     clearTimeout(this.armTimer);
-    if (g === "tap" && item.confirm && this.changes(item) && this.armed !== item.entity) {
-      this.armed = item.entity;
-      this.armTimer = setTimeout(() => (this.armed = undefined), 4000);
-      return;
-    }
+    this.armed = i;
+    this.armTimer = setTimeout(() => (this.armed = undefined), 4000);
+  }
+
+  /** With `confirm`, the first tap only asks for a second one. */
+  protected act(item: Tappable & { source?: Item }, g: Gesture): void {
+    const i = item.source;
+    if (g === "tap" && i?.confirm && this.changes(item) && this.armed !== i) return this.arm(i);
     this.armed = undefined;
     super.act(item, g);
   }
@@ -288,10 +489,10 @@ export class IridiaTiles extends IridiaCard<Config> {
     if (!this.list.length) return this.note("Add an entity to this card.");
     const n = this.config.columns;
     return html`<div
-      class="tiles"
+      class="tiles ${this.config.layout}"
       style=${n ? `grid-template-columns:repeat(${n},minmax(0,1fr))` : ""}
     >
-      ${this.list.map((i) => this.tile(i))}
+      ${this.list.filter((i) => this.shows(i)).map((i) => this.tile(i))}
     </div>`;
   }
 
@@ -390,6 +591,216 @@ export class IridiaTiles extends IridiaCard<Config> {
           var(--c) calc(var(--p) * 100%),
           var(--ir-track) calc(var(--p) * 100%)
         );
+      }
+      .bar i {
+        position: absolute;
+        inset: -4px auto 0 calc(var(--p) * 100% - 1px);
+        width: 3px;
+        background: var(--ir-ink);
+      }
+      .words {
+        display: grid;
+      }
+      .second {
+        overflow-wrap: anywhere;
+      }
+      .old {
+        opacity: 0.6;
+      }
+      .t > :is(ha-icon, .txt, .sw, input) {
+        position: relative;
+      }
+      .t:has(.line) {
+        padding-bottom: 40px;
+      }
+      .line {
+        position: absolute;
+        inset: auto 0 0;
+        width: 100%;
+        height: 34px;
+        pointer-events: none;
+        opacity: 0.8;
+      }
+      .line path {
+        fill: none;
+        stroke: var(--c);
+        stroke-width: 1.5px;
+        vector-effect: non-scaling-stroke;
+      }
+      .line .area {
+        fill: var(--c);
+        fill-opacity: 0.2;
+        stroke: none;
+      }
+      :is(.side, .below) > :is(ha-icon, .txt) {
+        pointer-events: none;
+      }
+      .t > .under {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+      }
+      .sw {
+        flex: none;
+        width: 50px;
+        height: 30px;
+        border-radius: 15px;
+        background: var(--ir-track);
+        border: 1px solid color-mix(in srgb, var(--ir-ink) 30%, transparent);
+        transition: background 0.2s;
+      }
+      .sw::before {
+        /* a finger needs more room than the switch itself */
+        content: "";
+        position: absolute;
+        inset: -9px;
+      }
+      .sw::after {
+        content: "";
+        display: block;
+        width: 22px;
+        height: 22px;
+        margin: 3px;
+        border-radius: 50%;
+        background: var(--ir-ink);
+        transition: translate 0.2s;
+      }
+      .sw.on {
+        background: var(--c);
+      }
+      .sw.on::after {
+        translate: 20px 0;
+        background: #fff;
+      }
+      .sw:disabled {
+        opacity: 0.5;
+      }
+      .below {
+        flex-wrap: wrap;
+        row-gap: 4px;
+      }
+      .below:has(select) {
+        padding-inline-end: 38px;
+      }
+      .t > select {
+        /* the whole tile opens the list */
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        font-size: 16px;
+        cursor: pointer;
+      }
+      option {
+        color: #14162a;
+        background: #fff;
+      }
+      .below:has(select)::after {
+        content: "";
+        position: absolute;
+        inset-inline-end: 18px;
+        top: calc(50% - 7px);
+        width: 8px;
+        height: 8px;
+        border: solid var(--ir-soft);
+        border-width: 0 2px 2px 0;
+        rotate: 45deg;
+        pointer-events: none;
+      }
+      .below:has(select:focus-visible) {
+        outline: 2px solid var(--ir-ink);
+      }
+      input {
+        flex: 1 0 100%;
+        height: 32px;
+        margin: 0;
+        appearance: none;
+        background: none;
+        cursor: pointer;
+        touch-action: pan-y;
+      }
+      input::-webkit-slider-runnable-track {
+        height: 8px;
+        border-radius: 4px;
+        background: linear-gradient(
+          to right,
+          var(--c) calc(var(--p) * 100%),
+          var(--ir-track) calc(var(--p) * 100%)
+        );
+      }
+      input::-webkit-slider-thumb {
+        appearance: none;
+        width: 24px;
+        height: 24px;
+        margin-top: -8px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+      }
+      input::-moz-range-track {
+        height: 8px;
+        border-radius: 4px;
+        background: var(--ir-track);
+      }
+      input::-moz-range-progress {
+        height: 8px;
+        border-radius: 4px;
+        background: var(--c);
+      }
+      input::-moz-range-thumb {
+        width: 24px;
+        height: 24px;
+        border: 0;
+        border-radius: 50%;
+        background: #fff;
+      }
+      @container (max-width: 420px) {
+        .tiles:not(.rows) .side:not(.wide) > ha-icon {
+          display: none;
+        }
+      }
+      .rows {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+      }
+      .rows .t {
+        width: 100%;
+        min-height: 48px;
+        padding: 6px 2px;
+        border-width: 0 0 1px;
+        border-color: var(--ir-track);
+        border-radius: 0;
+        background: none;
+      }
+      .rows .t:last-child {
+        border-bottom: 0;
+      }
+      .rows .wide {
+        grid-column: auto;
+      }
+      .rows .words {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .rows b,
+      .rows b.big {
+        flex: none;
+        max-width: 60%;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--ir-ink);
+      }
+      .rows .lit ha-icon {
+        color: var(--c);
+      }
+      .rows .below:has(select) {
+        padding-inline-end: 26px;
+      }
+      .rows .below:has(select)::after {
+        inset-inline-end: 6px;
       }
       [aria-pressed="true"].icon {
         color: var(--ir-accent-text);

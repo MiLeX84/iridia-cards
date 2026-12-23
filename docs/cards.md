@@ -32,9 +32,11 @@ For every `rules` list below. The last rule that fits wins.
 |---|---|---|---|
 | `above` | Above. | number |  |
 | `below` | Below. | number |  |
-| `state` | Or: exactly this state. | text |  |
+| `state` | Or: exactly this state. In YAML also a list of states. | text |  |
+| `state_not` | Or: any state but this. In YAML also a list of states. | text |  |
 | `color` | Colour. | colour |  |
 | `label` | Text to show instead. | text |  |
+| `note` | Text on the second line. | text |  |
 
 ## iridia-graph
 
@@ -84,7 +86,7 @@ Lines, filled lines and bars with buttons for hours, days and months.
 | `color` | Colour. | colour |  |
 | `style` | Drawn as. | `auto`, `area`, `line`, `bar`, `step` | `auto` |
 | `attribute` | Attribute. Draws an attribute instead of the state. | text |  |
-| `unit` | Unit. | text |  |
+| `unit` | Unit. MWh, Wh, MW and W are converted to the kWh or kW chosen here. | text |  |
 | `decimals` | Decimals. | number |  |
 | `scale` | Multiply by. | number |  |
 | `invert` | Below zero. | `true` or `false` | `false` |
@@ -154,7 +156,9 @@ Values, switches, scenes and scripts as equal tiles, with colours by value and a
 | Option | What it does | Value | Default |
 |---|---|---|---|
 | `entities` (needed) | Entities. | list, see below |  |
+| `layout` | Layout. | `tiles`, `rows` | `tiles` |
 | `columns` | Columns. Empty: as many as fit. | number |  |
+| `lock_entity` | Padlock uses this helper. The tiles are unlocked for everyone while it is on. | entity |  |
 
 ### Flags
 
@@ -166,27 +170,39 @@ Values, switches, scenes and scripts as equal tiles, with colours by value and a
 | `last_changed` | Time of the last change. | `true` or `false` | `false` |
 | `color_when_on` | Colour what is on. | `true` or `false` | `true` |
 | `vertical` | Icon on top. | `true` or `false` | `false` |
+| `controls` | Sliders and lists. To change a number or a choice on the tile. | `true` or `false` | `true` |
 | `lock` | Padlock. Tiles that switch something work only after a tap on the padlock. | `true` or `false` | `false` |
 
 ### Each entry of `entities`
 
 | Option | What it does | Value | Default |
 |---|---|---|---|
-| `entity` (needed) | Entity. | entity |  |
+| `entity` | Entity. | entity |  |
 | `name` | Name. | text |  |
 | `icon` | Icon. | icon |  |
 | `color` | Colour. | colour |  |
-| `attribute` | Attribute. Shows an attribute instead of the state. | text |  |
-| `unit` | Unit. | text |  |
-| `decimals` | Decimals. | number |  |
+| `switch` | Switch at the side. A tap on the rest opens the details. | `true` or `false` | `false` |
+| `graph` | Small graph of the last 24 hours. | `true` or `false` | `false` |
 | `bar` | Bar under the value. | `true` or `false` | `false` |
+| `bar_min` | Bar is empty at. | number |  |
 | `bar_max` | Bar is full at. | number |  |
+| `bar_target` | Mark on the bar. | entity |  |
 | `wide` | Two columns wide. | `true` or `false` | `false` |
 | `confirm` | Second tap to confirm. | `true` or `false` | `false` |
 | `tap_action` | Tap. | action |  |
 | `hold_action` | Hold. | action |  |
 | `double_tap_action` | Double tap. | action |  |
+| `attribute` | Attribute. Shows an attribute instead of the state. | text |  |
+| `unit` | Unit. A sensor in MWh, Wh, MW or W is converted to the kWh or kW chosen here. | text |  |
+| `decimals` | Decimals. | number |  |
+| `format` | Date or time as. | `auto`, `time`, `date`, `datetime`, `relative` | `auto` |
+| `template` | Template. Its result is shown instead of the state. | text |  |
+| `second` | Second line: entity. | entity |  |
+| `second_text` | Second line: text. {value} is the value, {name} an attribute of that name. May be a template. | text |  |
+| `old_after` | Mark as old after. | number (h) |  |
+| `old_by` | Attribute with the time of the reading. Empty: the last update. | text |  |
 | `rules` | Colour rules. Colours by value. The last rule that fits wins. | list of [colour rules](#colour-rules) |  |
+| `show_when` | Show only when. The tile shows when all of these are true. | list, see below |  |
 
 ## iridia-buttons
 
@@ -239,9 +255,10 @@ A tile per room, filled in from your areas. A tap opens the room as a pop-up.
 | `humidity` | Humidity. | `true` or `false` | `true` |
 | `lights` | Lights that are on. | `true` or `false` | `true` |
 | `light_button` | Light button. Turns the lights of the room off, or all on. | `true` or `false` | `true` |
+| `scene_buttons` | Scene buttons on the tile. The first three scenes of the room. | `true` or `false` | `false` |
 | `alerts` | Open windows and leaks. | `true` or `false` | `true` |
 | `color_by_comfort` | Colour by comfort. Blue when cold, orange when warm or humid. | `true` or `false` | `true` |
-| `room_popup` | Pop-up for each room. Lights, blinds, heating and a graph of the room. | `true` or `false` | `true` |
+| `room_popup` | Pop-up for each room. Scenes, lights, blinds, heating, a graph and your own cards. | `true` or `false` | `true` |
 
 ### Look
 
@@ -262,9 +279,22 @@ A tile per room, filled in from your areas. A tap opens the room as a pop-up.
 | `humidity` | Humidity. | entity |  |
 | `lights` | Lights. | list of entities |  |
 | `alerts` | Shows when on. For example a window or motion sensor. | list of entities |  |
+| `scenes` | Scenes. Buttons in the pop-up. Empty: the scenes of the area. | list of entities |  |
+| `exclude` | Leave out. Entities of the area that should not show. | list of entities |  |
+| `temperature_note` | Text next to the temperature. | text |  |
+| `cold_below` | Cold below. | number |  |
+| `warm_above` | Warm above. | number |  |
+| `humid_above` | Humid above. | number (%) |  |
+| `ignore_comfort` | No comfort colours. For example for a garden or an attic. | `true` or `false` | `false` |
+| `status` | Extra line: entity. | entity |  |
+| `status_text` | Extra line: text. {value} is the value, {name} an attribute of that name. May be a template. | text |  |
+| `status_icon` | Extra line: icon. | icon |  |
+| `status_rules` | Extra line: colour rules. | list of [colour rules](#colour-rules) |  |
 | `tap_action` | Tap. | action |  |
 | `hold_action` | Hold. | action |  |
-| `popup` | Own pop-up. Cards for this room's pop-up, in place of the automatic one. | object |  |
+| `cards` | Cards in the pop-up. Any card, below what the pop-up already shows for the room. | list of cards |  |
+| `only_my_cards` | Pop-up with only my cards. | `true` or `false` | `false` |
+| `popup` | Pop-up options. Options of iridia-popup, such as `mode: side` or `columns: 2`. | object |  |
 
 ## iridia-glance
 
@@ -292,14 +322,20 @@ A page title or greeting, a few key values, and alerts that only show when they 
 
 | Option | What it does | Value | Default |
 |---|---|---|---|
-| `entity` (needed) | Entity. | entity |  |
+| `entity` | Entity. | entity |  |
 | `name` | Name. | text |  |
 | `icon` | Icon. | icon |  |
 | `color` | Colour. | colour |  |
-| `attribute` | Attribute. | text |  |
-| `unit` | Unit. | text |  |
+| `attribute` | Attribute. Shows an attribute instead of the state. | text |  |
+| `unit` | Unit. A sensor in MWh, Wh, MW or W is converted to the kWh or kW chosen here. | text |  |
 | `decimals` | Decimals. | number |  |
-| `rules` | Colour rules. | list of [colour rules](#colour-rules) |  |
+| `format` | Date or time as. | `auto`, `time`, `date`, `datetime`, `relative` | `auto` |
+| `template` | Template. Its result is shown instead of the state. | text |  |
+| `second` | Second line: entity. | entity |  |
+| `second_text` | Second line: text. {value} is the value, {name} an attribute of that name. May be a template. | text |  |
+| `old_after` | Mark as old after. | number (h) |  |
+| `old_by` | Attribute with the time of the reading. Empty: the last update. | text |  |
+| `rules` | Colour rules. Colours by value. The last rule that fits wins. | list of [colour rules](#colour-rules) |  |
 | `tap_action` | Tap. | action |  |
 | `hold_action` | Hold. | action |  |
 
@@ -307,13 +343,16 @@ A page title or greeting, a few key values, and alerts that only show when they 
 
 | Option | What it does | Value | Default |
 |---|---|---|---|
-| `entity` (needed) | Entity. | entity |  |
-| `name` | Text. {value} is replaced by the value. | text |  |
+| `entity` | Entity. | entity |  |
+| `entities` | Or: the same check on more entities. | list of entities |  |
+| `name` | Text. {value} is the value, {name} an attribute of that name, {entity} the name of the entity. | text |  |
 | `icon` | Icon. | icon |  |
 | `color` | Colour. | colour |  |
 | `above` | Shows above. | number |  |
 | `below` | Shows below. | number |  |
-| `state` | Shows at this state. Empty: shows when on, open, unlocked or a problem. | text |  |
+| `state` | Shows at exactly this state. In YAML also a list of states. | text |  |
+| `state_not` | Shows at any state but this. In YAML also a list of states. | text |  |
+| `important` | Important. Comes first, and also shows when the entity is offline. | `true` or `false` | `false` |
 | `tap_action` | Tap. | action |  |
 
 ## iridia-flow
@@ -398,7 +437,7 @@ Values against a target, as rings, gauges or bars.
 | `max` | Full at. Empty: 100. | number |  |
 | `max_entity` | Or: full at the value of. | entity |  |
 | `attribute` | Attribute. | text |  |
-| `unit` | Unit. | text |  |
+| `unit` | Unit. MWh, Wh, MW and W are converted to the kWh or kW chosen here. | text |  |
 | `decimals` | Decimals. | number |  |
 | `rules` | Colour rules. | list of [colour rules](#colour-rules) |  |
 | `tap_action` | Tap. | action |  |

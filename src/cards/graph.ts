@@ -17,6 +17,7 @@ import {
   formatNumber,
   formatTime,
   readValue,
+  unitFactor,
 } from "../core/format";
 import { isUnavailable, nameOf, pick } from "../core/ha";
 import { shell } from "../core/looks";
@@ -106,7 +107,7 @@ const itemOptions: Options = [
   colour(),
   choice("style", "Drawn as", STYLES, "auto"),
   text("attribute", "Attribute", { help: "Draws an attribute instead of the state." }),
-  text("unit", "Unit"),
+  text("unit", "Unit", { help: "MWh, Wh, MW and W are converted to the kWh or kW chosen here." }),
   number("decimals", "Decimals", 0, 5),
   number("scale", "Multiply by", -100000, 100000, { step: 0.001 }),
   { ...flag("invert", "Below zero", false), section: "content" },
@@ -320,6 +321,12 @@ export class IridiaGraph extends IridiaCard<Config> {
     }
   }
 
+  /** From the sensor's numbers to the ones shown. An own `scale` always wins. */
+  private factor(i: Item): number {
+    if (i.scale !== undefined || i.attribute) return i.scale ?? 1;
+    return unitFactor(this.hass?.states[i.entity]?.attributes.unit_of_measurement, i.unit);
+  }
+
   private unit(i: Item): string {
     if (i.unit !== undefined) return i.unit;
     if (i.attribute) return "";
@@ -373,7 +380,7 @@ export class IridiaGraph extends IridiaCard<Config> {
 
     const series: SeriesOption[] = shown.map(({ d, n }) => {
       const col = computed(this, this.hue(d, n));
-      const k = (d.scale ?? 1) * (d.invert ? -1 : 1);
+      const k = this.factor(d) * (d.invert ? -1 : 1);
       const style = d.style && d.style !== "auto" ? d.style : c.style;
       const axis = Math.max(0, units.indexOf(this.unit(d)));
       const pts = d.points.map(([t, v]): Point => [t, v * k]);
@@ -581,12 +588,12 @@ export class IridiaGraph extends IridiaCard<Config> {
   private legendValue(i: Item): string {
     const d = this.data?.find((x) => x.entity === i.entity && x.attribute === i.attribute);
     if (d?.meter) {
-      const sum = d.points.reduce((t, p) => t + p[1], 0) * (i.scale ?? 1);
+      const sum = d.points.reduce((t, p) => t + p[1], 0) * this.factor(i);
       return `${formatNumber(this.hass, sum, i.decimals)} ${this.unit(i)}`;
     }
     const v = readValue(this.hass, i.entity, { attribute: i.attribute, decimals: i.decimals });
-    if (v.num !== undefined && i.scale)
-      return `${formatNumber(this.hass, v.num * i.scale, i.decimals)} ${this.unit(i)}`;
+    if (v.num !== undefined && this.factor(i) !== 1)
+      return `${formatNumber(this.hass, v.num * this.factor(i), i.decimals)} ${this.unit(i)}`;
     return `${v.text} ${v.available ? this.unit(i) : ""}`;
   }
 
