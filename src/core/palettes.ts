@@ -117,10 +117,11 @@ export const PALETTES = {
     fill: 0.62,
     line: 0.26,
     accent: "#ff7ac8",
+    lights: "#ffb347",
     text: "#fbeeff",
     edge: "#ff9ddb",
     colors: {
-      solar: "#ffb35c",
+      solar: "#ffb347",
       battery: "#5ee6e0",
       home: "#b58cff",
       export: "#6cb8ff",
@@ -128,7 +129,7 @@ export const PALETTES = {
       car: "#ff7ac8",
       heat: "#ff7a6b",
       water: "#5ee6e0",
-      light: "#ffd166",
+      light: "#ffb347",
     },
   },
   cyber: {
