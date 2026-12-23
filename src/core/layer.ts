@@ -365,6 +365,9 @@ export class IridiaLayer extends LitElement {
       "color-scheme": dark ? "dark" : "light",
     };
     if (!vars["--iridia-tint"]) out["--ir-tint"] = dark ? "#0c1e28" : "#ffffff";
+    // The layer sits outside the page, so the values of the page have to be passed on.
+    for (const k of ["tint", "accent", "edge", "line", "blur", "radius", "pad"])
+      if (vars[`--iridia-${k}`]) out[`--ir-${k}`] = vars[`--iridia-${k}`];
     Object.assign(out, lookVars({ ...c, look: c.look ?? "auto" } as LookConfig));
     if (c.accent) out["--ir-accent"] = color(c.accent, dark);
     const tint = cssSafe(c.tint);
@@ -501,7 +504,8 @@ export class IridiaLayer extends LitElement {
         background: color-mix(in srgb, var(--ir-tint) calc(var(--ir-fill) * 100%), transparent);
         -webkit-backdrop-filter: blur(var(--ir-blur)) saturate(1.5);
         backdrop-filter: blur(var(--ir-blur)) saturate(1.5);
-        border: 1px solid rgb(var(--ir-edge) / var(--ir-line));
+        border: 1px solid
+          color-mix(in srgb, var(--ir-edge) calc(var(--ir-line) * 100%), transparent);
         border-radius: var(--ir-radius);
         box-shadow: 0 26px 70px rgb(0 0 0 / 0.42);
       }

@@ -26,6 +26,7 @@ import {
   shouldUpdateForHassChange,
   snapshotFingerprints,
 } from "./card/watched";
+import { computeColors } from "../core/colors";
 import { applyCardVariables, cardStyleVariables } from "./card/style-vars";
 import {
   browserStorage,
@@ -782,11 +783,11 @@ export class EchartsRawCard extends LitElement {
       resolvedOk = true;
       this._watchedEntities = watched;
 
-      const opt = resolved as Record<string, unknown>;
+      const opt = computeColors(this, resolved) as Record<string, unknown>;
       const option: EChartsOption =
         opt && Object.prototype.hasOwnProperty.call(opt, "backgroundColor")
-          ? resolved
-          : ({ backgroundColor: "transparent", ...resolved } as EChartsOption);
+          ? (opt as EChartsOption)
+          : ({ backgroundColor: "transparent", ...opt } as EChartsOption);
 
       // YAML card configs can't express real JS functions; users often paste
       // `(p) => ...` expecting it to work. If we detect any functions, surface

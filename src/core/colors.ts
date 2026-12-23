@@ -59,7 +59,8 @@ export function color(value: unknown, dark: boolean, fallback = "var(--ir-accent
   if (value === "primary") return "var(--primary-color)";
   if (value === "accent") return "var(--accent-color)";
   const named = NAMED[value];
-  if (named) return named[dark ? 0 : 1];
+  // A theme or the palette of a view can give the names other values.
+  if (named) return `var(--iridia-color-${value}, ${named[dark ? 0 : 1]})`;
   return cssSafe(value) ?? fallback;
 }
 
@@ -78,7 +79,29 @@ export function computed(el: HTMLElement, value: string): string {
   (el.shadowRoot ?? el).append(probe);
   const out = getComputedStyle(probe).color;
   probe.remove();
+  // A mixed colour comes back as color(srgb …), which the chart library does not know.
+  const m = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/.exec(out);
+  if (m) {
+    const [r, g, b] = m.slice(1, 4).map((n) => Math.round(Number(n) * 255));
+    return `rgba(${r},${g},${b},${m[4] ?? 1})`;
+  }
   return out || "#888";
+}
+
+/** Replaces the CSS variables in the colours of a chart option by what they stand for. */
+export function computeColors(el: HTMLElement, value: unknown): unknown {
+  if (typeof value === "string")
+    return /^(var|color-mix)\(/.test(value) ? computed(el, value) : value;
+  if (Array.isArray(value)) {
+    // Rows of numbers hold no colours.
+    const first: unknown = value[0];
+    if (typeof first === "number" || (Array.isArray(first) && typeof first[1] === "number"))
+      return value;
+    return value.map((v) => computeColors(el, v));
+  }
+  if (value && Object.getPrototypeOf(value) === Object.prototype)
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, computeColors(el, v)]));
+  return value;
 }
 
 /** Relative brightness 0..1 of an rgb() colour. */

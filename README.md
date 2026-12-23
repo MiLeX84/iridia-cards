@@ -408,7 +408,8 @@ A page layout that puts each section under the shortest column. It takes the sam
 ```yaml
 type: custom:iridia-view
 title: Home
-scene: dusk # dusk, night, day, forest, ember, ocean, slate, or any CSS background
+palette: hearth # optional, the colours of the whole page, see below
+scene: dusk # optional: dusk, night, day, forest, ember, ocean, slate, or any CSS background
 max_columns: 4
 column_min_width: 340
 max_width: 2400 # optional, the page is at most 1840 pixels wide without it
@@ -417,6 +418,22 @@ sections: []
 ```
 
 With `fill: true` the view tries every way to place the sections and keeps the one with the shortest page and the fewest holes. Sections with one Iridia card grow a little so that all columns end at the same height. A section with `max_column_span` may become wider than its `column_span` when that fits better.
+
+`palette` colours everything on the page at once: background, cards, pop-ups, text and the colour names. The dark ones are `hearth`, `wine`, `clay`, `retro`, `synthwave`, `cyber`, `neon`, `arctic` and `midnight`; `cream` is light. Or make your own:
+
+```yaml
+palette:
+  scene: "linear-gradient(165deg, #04070c, #080b14)"
+  tint: "#08131c"
+  accent: "#6febfd"
+  text: "#eefcff"
+  edge: "#6febfd"
+  colors:
+    solar: "#faee45"
+    home: "#ff4dff"
+```
+
+An `accent`, `tint` or colour that you set on a card still wins. In `iridia-chart` use `var(--iridia-color-solar, orange)`, `var(--iridia-accent)` or `var(--primary-text-color)` to follow the palette.
 
 ## Charts and other cards
 

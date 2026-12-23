@@ -87,7 +87,7 @@ export const shell: CSSResult = css`
     --ir-ink: var(--primary-text-color, #f4f8f8);
     --ir-soft: color-mix(in srgb, var(--ir-ink) 80%, transparent);
     --ir-tint: var(--iridia-tint, #0c1e28);
-    --ir-edge: 255 255 255;
+    --ir-edge: var(--iridia-edge, #fff);
     --ir-fill: var(--iridia-fill, 0.46);
     --ir-blur: var(--iridia-blur, 22px);
     --ir-line: var(--iridia-line, 0.2);
@@ -134,12 +134,12 @@ export const shell: CSSResult = css`
     font-size: 15px;
     line-height: 1.4;
     border-radius: var(--ir-radius);
-    border: 1px solid rgb(var(--ir-edge) / var(--ir-line));
+    border: 1px solid color-mix(in srgb, var(--ir-edge) calc(var(--ir-line) * 100%), transparent);
     background: color-mix(in srgb, var(--ir-tint) calc(var(--ir-fill) * 100%), transparent);
     -webkit-backdrop-filter: blur(var(--ir-blur)) saturate(1.5);
     backdrop-filter: blur(var(--ir-blur)) saturate(1.5);
     box-shadow:
-      inset 0 1px 0 rgb(var(--ir-edge) / calc(var(--ir-line) * 1.1)),
+      inset 0 1px 0 color-mix(in srgb, var(--ir-edge) calc(var(--ir-line) * 110%), transparent),
       0 12px 32px rgb(0 0 0 / 0.16);
     container-type: inline-size;
     overflow: visible;
@@ -285,7 +285,7 @@ export const shell: CSSResult = css`
   }
   .tile {
     background: var(--ir-track);
-    border: 1px solid rgb(var(--ir-edge) / 0.08);
+    border: 1px solid color-mix(in srgb, var(--ir-edge) 8%, transparent);
     border-radius: var(--ir-inner);
   }
   .seg {

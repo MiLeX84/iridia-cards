@@ -1,5 +1,6 @@
 import { css } from "lit";
 import { LiveFlowView } from "../classic/flow-view";
+import { paletteVars, type Palette } from "../core/palettes";
 
 /** Backdrops for `scene:`. Glass needs something behind it to show. */
 export const SCENES = {
@@ -13,6 +14,7 @@ export const SCENES = {
 } as const;
 
 interface Config {
+  palette?: string | Palette;
   scene?: string;
   [key: string]: unknown;
 }
@@ -21,15 +23,22 @@ interface Config {
  * A view that fills the columns without holes and can paint a backdrop.
  *
  *   type: custom:iridia-view
+ *   palette: cyber     # colours of everything on the page
  *   scene: dusk        # or any CSS background
  *   max_columns: 4
  */
 export class IridiaView extends LiveFlowView {
+  private painted: string[] = [];
+
   setConfig(config: Config): void {
     super.setConfig(config);
+    const vars = paletteVars(config.palette);
     const s = config.scene;
     const css = s ? (SCENES[s as keyof typeof SCENES] ?? s) : "";
-    this.style.setProperty("--iridia-scene", css && !/[;{}<>]/.test(css) ? css : "none");
+    if (css && !/[;{}<>]/.test(css)) vars["--iridia-scene"] = css;
+    for (const k of this.painted) if (!(k in vars)) this.style.removeProperty(k);
+    for (const [k, v] of Object.entries(vars)) this.style.setProperty(k, v);
+    this.painted = Object.keys(vars);
   }
 
   static styles = css`
@@ -45,6 +54,7 @@ export class IridiaView extends LiveFlowView {
       pointer-events: none;
     }
     :host {
+      color: var(--primary-text-color);
       isolation: isolate;
     }
   `;
