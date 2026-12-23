@@ -30,10 +30,12 @@ interface Config extends BaseConfig {
 const CAN = {
   pause: 1,
   seek: 2,
+  mute: 8,
   previous: 16,
   next: 32,
   on: 128,
   off: 256,
+  step: 1024,
   source: 2048,
   play: 16384,
 };
@@ -150,7 +152,8 @@ export class IridiaMedia extends IridiaCard<Config> {
     const e = this.hass?.states[c.entity];
     if (!e) return this.note(`${c.entity} was not found.`);
     const a = e.attributes;
-    const idle = isUnavailable(e) || ["off", "idle", "standby"].includes(e.state);
+    const asleep = isUnavailable(e) || ["off", "standby"].includes(e.state);
+    const idle = asleep || e.state === "idle";
     const title = (a.media_title as string) || (this.hass?.formatEntityState?.(e) ?? e.state);
     const by =
       (a.media_artist as string) ||
@@ -162,17 +165,16 @@ export class IridiaMedia extends IridiaCard<Config> {
     const art =
       typeof pic === "string" && pic !== this.broken && !/["'()\\]/.test(pic) ? pic : undefined;
     const playing = e.state === "playing" || e.state === "buffering";
-    const vol = controlOf(this.hass, c.entity);
     const main = tappable({ entity: c.entity });
     const text = html`<button class="what" ${this.press(main)}>
       <b class="one">${title}</b>
       ${by ? html`<span class="soft one">${by}</span>` : nothing}
     </button>`;
     const buttons =
-      c.controls && !idle
+      c.controls && (idle ? !asleep && this.can(e, "play") : true)
         ? html`<div class="ctl">
             ${
-              this.can(e, "previous")
+              !idle && this.can(e, "previous")
                 ? html`<button
                     aria-label="Previous"
                     @click=${() => this.call("media_previous_track")}
@@ -189,7 +191,7 @@ export class IridiaMedia extends IridiaCard<Config> {
               <ha-icon .icon=${playing ? "mdi:pause" : "mdi:play"}></ha-icon>
             </button>
             ${
-              this.can(e, "next")
+              !idle && this.can(e, "next")
                 ? html`<button aria-label="Next" @click=${() => this.call("media_next_track")}>
                     <ha-icon .icon=${"mdi:skip-next"}></ha-icon>
                   </button>`
@@ -217,28 +219,55 @@ export class IridiaMedia extends IridiaCard<Config> {
           : html`${c.artwork && !(idle && !art) ? html`<div class="art">${cover}</div>` : nothing}
             ${text}${c.progress ? this.progress(e) : nothing}${buttons}`
       }
-      ${
-        c.volume && vol?.value !== undefined && !idle
-          ? html`<iridia-range
-              style="height:44px;--range-color:${this.dark ? dim("var(--ir-accent)") : "var(--ir-accent)"}"
-              label="Volume"
-              .value=${this.volume ?? vol.value}
-              .off=${!vol.on}
-              @slide=${(ev: CustomEvent<number>) => (this.volume = ev.detail)}
-              @commit=${(ev: CustomEvent<number>) => {
-                this.volume = ev.detail;
-                vol.set(ev.detail);
-                setTimeout(() => (this.volume = undefined), 2500);
-              }}
-              ><span class="in">
-                <ha-icon .icon=${vol.on ? "mdi:volume-high" : "mdi:volume-off"}></ha-icon>
-                <b class="num">${this.volume ?? vol.value}%</b>
-              </span></iridia-range
-            >`
-          : nothing
-      }
-      ${c.source ? this.sources(e) : nothing}
+      ${c.volume && !asleep ? this.loudness(e) : nothing} ${c.source ? this.sources(e) : nothing}
     `;
+  }
+
+  /** A slider, or minus and plus for players that only take steps. */
+  private loudness(e: HassEntity) {
+    const vol = controlOf(this.hass, this.config.entity);
+    const level = this.volume ?? vol?.value;
+    const steps = level === undefined && this.can(e, "step");
+    if (!vol || (level === undefined && !steps)) return nothing;
+    const muted = e.attributes.is_volume_muted === true;
+    const button = (label: string, icon: string, service: string, data?: Record<string, unknown>) =>
+      html`<button aria-label=${label} @click=${() => this.call(service, data)}>
+        <ha-icon .icon=${icon}></ha-icon>
+      </button>`;
+    const mute = this.can(e, "mute")
+      ? button(
+          muted ? "Unmute" : "Mute",
+          muted ? "mdi:volume-off" : "mdi:volume-mute",
+          "volume_mute",
+          { is_volume_muted: !muted },
+        )
+      : nothing;
+    if (steps)
+      return html`<div class="vol steps">
+        ${button("Volume down", "mdi:volume-minus", "volume_down")}${mute}${button(
+          "Volume up",
+          "mdi:volume-plus",
+          "volume_up",
+        )}
+      </div>`;
+    return html`<div class="vol">
+      <iridia-range
+        style="height:44px;--range-color:${this.dark ? dim("var(--ir-accent)") : "var(--ir-accent)"}"
+        label="Volume"
+        .value=${level}
+        .off=${!vol.on}
+        @slide=${(ev: CustomEvent<number>) => (this.volume = ev.detail)}
+        @commit=${(ev: CustomEvent<number>) => {
+          this.volume = ev.detail;
+          vol.set(ev.detail);
+          setTimeout(() => (this.volume = undefined), 2500);
+        }}
+        ><span class="in">
+          <ha-icon .icon=${vol.on ? "mdi:volume-high" : "mdi:volume-off"}></ha-icon>
+          <b class="num">${level}%</b>
+        </span></iridia-range
+      >${mute}
+    </div>`;
   }
 
   private progress(e: HassEntity) {
@@ -369,6 +398,25 @@ export class IridiaMedia extends IridiaCard<Config> {
         width: 60px;
         height: 60px;
         --mdc-icon-size: 28px;
+      }
+      .vol {
+        display: flex;
+        gap: 8px;
+      }
+      .vol iridia-range {
+        flex: 1;
+      }
+      .vol button {
+        flex: none;
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        background: var(--ir-track);
+        display: grid;
+        place-items: center;
+      }
+      .vol.steps button {
+        flex: 1;
       }
       .in {
         display: flex;
