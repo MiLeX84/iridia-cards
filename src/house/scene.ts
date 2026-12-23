@@ -47,6 +47,7 @@ import {
 import { Quads, Solids, type P3 } from "./builder";
 import { buildCar, CAR_LENGTH } from "./car";
 import { buildCharger, CHARGER } from "./charger";
+import { buildGateway, GATEWAY } from "./gateway";
 import {
   layPanels,
   VIEWS,
@@ -104,7 +105,12 @@ export interface Live {
 }
 
 export type Spot = "solar" | "grid" | "battery" | "home" | "car";
-export type Spots = Partial<Record<Spot, { x: number; y: number }>>;
+export type Spots = Partial<Record<Spot, { x: number; y: number; seen: boolean }>>;
+/** A place on the house and the way it faces. */
+interface Mark {
+  at: Vector3;
+  out: Vector3;
+}
 
 export interface SceneOptions {
   house: House;
@@ -112,11 +118,8 @@ export interface SceneOptions {
   colors: Colors;
   /** False draws only when something changes. */
   animate: boolean;
-  /**
-   * Where the things are on the canvas, in pixels. While somebody turns the house
-   * the places are of no use, so then it is undefined.
-   */
-  onSpots(spots: Spots | undefined): void;
+  /** Where the things are on the canvas, in pixels, and whether they are in view. */
+  onSpots(spots: Spots): void;
 }
 
 /** The shaders here work in plain sRGB. What the lights fall on is linear, see `Solids`. */
@@ -124,6 +127,7 @@ ColorManagement.enabled = false;
 
 const TILE = 0.32;
 const FOV = 34;
+const UP = new Vector3(0, 1, 0);
 /** The charger is small, so it is drawn a bit larger than it is. */
 const CHARGER_SIZE = 1.3;
 const rgb = (c: string) => new Color(c);
@@ -148,7 +152,7 @@ export class HouseScene {
   private readonly shaders: ShaderMaterial[] = [];
   private readonly flows: Flow[] = [];
   private readonly cables: { dots: Vector3[]; room: BufferAttribute }[] = [];
-  private readonly spots: Partial<Record<Spot, Vector3>> = {};
+  private readonly spots: Partial<Record<Spot, Mark>> = {};
   private readonly fitTo: Vector3[] = [];
   private readonly key = new DirectionalLight(0xffffff, 1);
   private readonly rim = new DirectionalLight(0xffffff, 1);
@@ -158,6 +162,10 @@ export class HouseScene {
   private fans: Object3D[] = [];
   private bolt?: ShaderMaterial;
   private bars: { mesh: Object3D; y0: number; h: number }[] = [];
+  private tower?: MeshBasicMaterial;
+  private dist = 0;
+  private fitted = 0;
+  private lift: [number, number] = [0, 0];
   private rain?: LineSegments;
   private snow?: Points;
   private live?: Live;
@@ -244,6 +252,11 @@ export class HouseScene {
 
   private on(w: Wall, p: P3): Vector3 {
     return new Vector3(...p).applyMatrix4(this.wallMatrix(w));
+  }
+
+  private mark(w: Wall, p: P3): Mark {
+    const at = this.on(w, p);
+    return { at, out: this.on(w, [p[0], p[1], p[2] + 1]).sub(at) };
   }
 
   private build(): void {
@@ -595,7 +608,13 @@ export class HouseScene {
       }
       middle ??= new Vector3(house.length / 2, this.slope * 0.55, top).applyMatrix4(m);
     }
-    this.spots.solar = middle;
+    if (middle) {
+      const side = house.panels[0].side === "back" ? -1 : 1;
+      this.spots.solar = {
+        at: middle,
+        out: new Vector3(0, Math.cos(house.pitch), side * Math.sin(house.pitch)),
+      };
+    }
     const c = this.c;
     return new Mesh(
       q.build(),
@@ -635,8 +654,8 @@ export class HouseScene {
       bar.name = "bar";
       bar.userData = { y0: 0.14, h: top - 0.2 };
       parts.add(bar);
-      this.spots.battery = this.on(t.wall, [u, 0, 0.45]);
-      this.fitTo.push(this.spots.battery);
+      this.spots.battery = this.mark(t.wall, [u, 0.06, 0.45]);
+      this.fitTo.push(this.on(t.wall, [u, 0, 0.45]));
     } else if (t.kind === "heat_pump") {
       const w = 0.5;
       s.box(u - w, u + w, 0.1, 0.95, 0.15, 0.5, white);
@@ -673,26 +692,15 @@ export class HouseScene {
           .scale(new Vector3(CHARGER_SIZE, CHARGER_SIZE, CHARGER_SIZE)),
       );
       parts.add(box);
-    } else if (t.kind === "meter") {
-      s.box(u - 0.16, u + 0.16, t.away, t.away + 0.4, 0, 0.14, blend(white, c.tint, 0.3));
-    } else if (t.kind === "pole") {
-      const wood = blend(rgb("#3a2a4d"), c.tint, 0.3);
-      const h = this.poleHeight;
-      s.add(
-        new CylinderGeometry(0.09, 0.13, h, 10),
-        new Matrix4().setPosition(u, h / 2, t.away),
-        wood,
-      );
-      s.box(u - 0.75, u + 0.75, h - 0.55, h - 0.42, t.away - 0.06, t.away + 0.06, wood);
-      for (const x of [-0.65, 0, 0.65])
-        s.box(u + x - 0.04, u + x + 0.04, h - 0.42, h - 0.24, t.away - 0.04, t.away + 0.04, c.grid);
-      this.spots.grid = this.on(t.wall, [u, h, t.away]);
-      this.fitTo.push(this.spots.grid, this.on(t.wall, [u, 0, t.away]));
+    } else if (t.kind === "gateway") {
+      const { box, icon } = buildGateway(white.clone().convertSRGBToLinear(), c.grid);
+      box.applyMatrix4(m.clone().multiply(new Matrix4().makeTranslation(u, t.away, 0)));
+      parts.add(box);
+      this.tower = icon;
+      // Where its cable goes into the ground
+      s.box(u - 0.07, u + 0.07, 0, 0.07, 0.03, 0.17, blend(white, c.tint, 0.55));
+      this.spots.grid = this.mark(t.wall, [u, t.away, GATEWAY.depth]);
     } else parts.add(this.car(t));
-  }
-
-  private get poleHeight(): number {
-    return Math.max(5.2, this.o.house.wall + 2.8);
   }
 
   /** Its nose is at the left end, seen from outside. */
@@ -706,7 +714,7 @@ export class HouseScene {
       ),
     );
     g.name = "car";
-    this.spots.car = this.on(t.wall, [t.at + 0.3, 1.6, t.away + 0.95]);
+    this.spots.car = { at: this.on(t.wall, [t.at + 0.3, 1.5, t.away + 0.95]), out: UP };
     for (const x of [-2.2, 2.2]) this.fitTo.push(this.on(t.wall, [t.at + x, 0, t.away + 1.9]));
     return g;
   }
@@ -818,7 +826,7 @@ export class HouseScene {
   // ── Power lines ──────────────────────────────────────────────────────────
 
   /** A cable with light that runs through it. The corners are rounded. */
-  private wire(points: Vector3[], color: Color, amount: Flow["amount"], bend = 0.28): void {
+  private wire(points: Vector3[], color: Color, amount: Flow["amount"], bend = 0.28) {
     const path = new CurvePath<Vector3>();
     let from = points[0];
     for (let i = 1; i < points.length - 1; i++) {
@@ -876,6 +884,7 @@ export class HouseScene {
     mesh.renderOrder = 5;
     this.scene.add(mesh);
     this.flows.push({ material, amount, on: 0, speed: 0.6, phase: 0, dir: 1 });
+    return { geometry: g, dots, material };
   }
 
   private wires(): void {
@@ -883,45 +892,46 @@ export class HouseScene {
     const c = this.c;
     const { length: L, wall: W } = house;
     const battery = this.hub("battery");
-    const meter = this.hub("meter");
-    const pole = this.hub("pole");
+    const gateway = this.hub("gateway");
     const charger = this.hub("charger");
     const car = this.hub("car");
     const long = VIEWS[this.o.view].find((w) => w === "front" || w === "back")!;
     const gable = VIEWS[this.o.view].find((w) => w === "left" || w === "right")!;
-    const any = battery ?? meter ?? charger;
-    // Everything meets here: the inverter, or else the meter.
+    const any = battery ?? gateway ?? charger;
+    // Everything meets here: the inverter, or else the gateway.
     const side = any?.wall ?? gable;
-    const at = battery?.at ?? meter?.at ?? wallLength(house, side) / 2;
+    const at = battery?.at ?? gateway?.at ?? wallLength(house, side) / 2;
     const z = battery ? 0.46 : 0.17;
-    const hubY = battery ? 1.5 : (meter?.away ?? 1.5) - 0.02;
+    const hubY = battery ? 1.5 : (gateway?.away ?? 1.5) - 0.02;
     const hub = this.on(side, [at, hubY, z]);
 
-    // From the panels over the edge of the roof and down the wall
+    // Out from under the panels, over the edge of the roof and straight down the wall
     const row = house.panels[0];
     if (row) {
-      const m = this.slopeMatrix(row.side as "front" | "back");
+      const slopeOf = side === "front" || side === "back" ? side : (row.side as "front" | "back");
+      const m = this.slopeMatrix(slopeOf);
       const onRoof = (x: number, y: number, up: number) => new Vector3(x, y, up).applyMatrix4(m);
-      const wm = this.wallMatrix(side);
-      const local = new Vector3();
-      const s = this.slope;
-      // The end of the roof that is nearest to the inverter
-      const x = onRoof(0, 0, 0).distanceTo(hub) < onRoof(L, 0, 0).distanceTo(hub) ? 0 : L;
-      const outward = x === 0 ? -1 : 1;
-      const edge = x + outward * (this.over.verge + 0.06);
-      const y = s * 0.42;
-      const points = [onRoof(x - outward * 0.9, y, 0.17), onRoof(edge, y, 0.16)];
-      if (side === "left" || side === "right") {
-        const p = onRoof(edge, y, -0.1);
-        local.copy(p).applyMatrix4(wm.clone().invert());
-        points.push(
-          p,
-          this.on(side, [local.x, local.y - 0.3, 0.1]),
-          this.on(side, [at, W * 0.82, 0.1]),
-        );
-      } else points.push(this.on(side, [at, W * 0.8, 0.1]));
-      if (battery) points.push(this.on(side, [at, 1.95, 0.1]), this.on(side, [at, 1.66, 0.24]));
-      else points.push(hub);
+      const top = battery ? 1.62 : hubY;
+      const points: Vector3[] = [];
+      let column = at;
+      let out = 0.2;
+      if (slopeOf === side) {
+        out = this.over.eave + 0.08;
+        points.push(onRoof(at, 0.7, 0.05), onRoof(at, -0.1, 0.05));
+      } else {
+        // On a gable: at the place on the slope that is right above the inverter
+        const near = (side === "left") === (row.side === "back");
+        const half = house.depth / 2;
+        const from = Math.min(near ? at : house.depth - at, half - 0.3);
+        column = near ? from : house.depth - from;
+        const y = (from + this.over.eave) / Math.cos(house.pitch);
+        const x = onRoof(0, 0, 0).distanceTo(hub) < onRoof(L, 0, 0).distanceTo(hub) ? 0 : L;
+        const outward = x === 0 ? -1 : 1;
+        points.push(onRoof(x - outward * 0.7, y, 0.05), onRoof(x + outward * out, y, 0.05));
+      }
+      if (Math.abs(column - at) > 0.05) points.push(this.on(side, [column, top + 0.5, out]));
+      points.push(this.on(side, [at, Math.min(top + (column === at ? 0 : 0.35), W), out]));
+      if (column !== at) points.push(this.on(side, [at, top, out]));
       this.wire(points, c.solar, (l) => l.solar);
     }
 
@@ -933,7 +943,7 @@ export class HouseScene {
     const fromLeft = VIEWS[this.o.view][0] === long;
     // On the side of the battery that is nearest to the corner
     const away = fromLeft ? -1 : 1;
-    const low = 0.2;
+    const low = 0.1;
     const path = [battery ? this.on(side, [at + away * 0.42, low, 0.22]) : hub.clone()];
     if (side === gable) {
       const first = fromLeft ? -0.09 : wallLength(house, gable) + 0.09;
@@ -941,36 +951,24 @@ export class HouseScene {
     }
     path.push(this.on(long, [u, low, 0.09]));
     this.wire(path, c.home, (l) => l.home);
-    this.spots.home = this.on(long, [u + (fromLeft ? 0.6 : -0.6), low, 0.09]);
+    this.spots.home = this.mark(long, [u + (fromLeft ? 0.6 : -0.6), low, 0.09]);
 
-    if (meter) {
-      const m = this.on(meter.wall, [meter.at, meter.away + 0.4, 0.1]);
-      if (battery)
+    if (gateway) {
+      const g = gateway;
+      const under = g.away - GATEWAY.height / 2;
+      const ground = [this.on(g.wall, [g.at, 0.04, 0.1]), this.on(g.wall, [g.at, under, 0.1])];
+      this.wire(ground, c.grid, (l) => l.grid);
+      if (battery) {
+        const dir = Math.sign(g.at - at) || 1;
+        const y = Math.min(1.42, g.away);
         this.wire(
           [
-            this.on(meter.wall, [meter.at, meter.away, 0.14]),
-            this.on(meter.wall, [meter.at, 1.5, 0.08]),
-            this.on(side, [at + (Math.sign(meter.at - at) || 1) * 0.42, 1.5, 0.22]),
+            this.on(g.wall, [g.at - (dir * GATEWAY.width) / 2, y, 0.1]),
+            this.on(side, [at + dir * 0.42, y, 0.1]),
           ],
           c.grid,
           (l) => l.grid,
         );
-      if (pole) {
-        const top = this.on(pole.wall, [pole.at, this.poleHeight - 0.24, pole.away]);
-        const sag = (a: Vector3, b: Vector3, by: number) =>
-          Array.from({ length: 17 }, (_, i) => i / 16).map((k) => {
-            const p = a.clone().lerp(b, k);
-            p.y -= by * 4 * k * (1 - k);
-            return p;
-          });
-        this.wire(sag(top, m, 0.45), c.grid, (l) => l.grid);
-        // On to the next pole, out of the picture
-        const away = this.on(pole.wall, [
-          pole.at + (fromLeft ? 26 : -26),
-          this.poleHeight + 0.4,
-          pole.away + 16,
-        ]);
-        this.wire(sag(away, top, 1.4), c.grid, (l) => l.grid);
       }
     }
 
@@ -986,7 +984,7 @@ export class HouseScene {
           this.on(side, [at + dir * 0.75, y, 0.06]),
           this.on(side, [charger.at - dir * CHARGER.width * 0.6, y, 0.06]),
         ];
-        this.spots.car = this.on(side, [charger.at, charger.away + half, 0.1]);
+        this.spots.car = this.mark(side, [charger.at, charger.away + half, 0.1]);
       } else {
         // Around the house, at the foot of its walls
         const { ahead, walls } = wallsBetween(house, side, at, charger.wall, charger.at);
@@ -1000,15 +998,11 @@ export class HouseScene {
           this.on(charger.wall, [charger.at, low, 0.09]),
           this.on(charger.wall, [charger.at, under, 0.06]),
         ];
-        const views: readonly Wall[] = VIEWS[this.o.view];
-        // Out of sight, its value points to the cable that leads there.
-        this.spots.car = views.includes(charger.wall)
-          ? this.on(charger.wall, [charger.at, charger.away + half, 0.1])
-          : corner(side);
+        this.spots.car = this.mark(charger.wall, [charger.at, charger.away + half, 0.1]);
       }
       this.wire(path, c.car, (l) => (l.carHere ? l.car : 0));
       if (car) {
-        this.spots.car = this.on(car.wall, [car.at + 0.3, 1.6, car.away + 0.95]);
+        this.spots.car = { at: this.on(car.wall, [car.at + 0.3, 1.5, car.away + 0.95]), out: UP };
         const before = this.scene.children.length;
         const port = this.on(car.wall, [car.at + 1.55, 0.86, car.away + 0.06]);
         const from = this.on(charger.wall, [charger.at, under, 0.1]);
@@ -1096,7 +1090,7 @@ export class HouseScene {
   /** Turns the house: in radians, added to where it stands. */
   drag(dx: number, dy: number): void {
     this.turnGoal += dx;
-    this.tiltGoal = Math.max(-0.12, Math.min(0.75, this.tiltGoal + dy));
+    this.tiltGoal = Math.max(-0.12, Math.min(0.5, this.tiltGoal + dy));
     this.draw();
   }
 
@@ -1194,6 +1188,10 @@ export class HouseScene {
     if (this.carParts[0] && this.carParts[0].visible !== l.carHere)
       this.renderer.shadowMap.needsUpdate = true;
     for (const p of this.carParts) p.visible = l.carHere;
+    if (this.tower) {
+      const goal = Math.abs(l.grid) >= l.least ? 1 : 0.45;
+      this.tower.opacity += (goal - this.tower.opacity) * (dt ? slow : 1);
+    }
     if (this.bolt) {
       const full =
         l.car >= l.least ? 0.85 + 0.15 * Math.sin(this.time * 2.4) : l.plugged ? 0.6 : 0.3;
@@ -1257,48 +1255,48 @@ export class HouseScene {
     cam.aspect = aspect;
     cam.updateProjectionMatrix();
     const { back, toGable } = this.origin;
-    const start = (back ? Math.PI : 0) + toGable * 0.66;
+    const start = (back ? Math.PI : 0) + toGable * 0.95;
     const az = start + this.turn;
-    const el = 0.2 + this.tilt;
-    const dir = new Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-    const target = new Vector3(0, house.ridge * 0.42, 0);
-    let dist = Math.max(house.length, house.depth) * 2;
-    // Steps back until everything fits, and puts it in the middle.
-    const want = {
-      x: 0.9,
-      top: this.size.x > 600 ? 0.42 : 0.56,
-      low: this.size.x > 600 ? -0.66 : -0.76,
-    };
+    const target = new Vector3(0, house.ridge * 0.4, 0);
+    const wide = this.size.x >= 760;
+    // Room for the title and the values, as shares of the picture from its middle
+    const room = { x: wide ? 0.7 : 0.8, top: wide ? 0.55 : 0.6, low: wide ? -0.8 : -0.86 };
     const p = new Vector3();
-    const place = () => {
+    const dir = new Vector3();
+    const place = (a: number, tilt: number, dist: number) => {
+      const el = 0.2 + tilt;
+      dir.set(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el));
       cam.position.copy(target).addScaledVector(dir, dist);
       cam.lookAt(target);
       cam.updateMatrixWorld();
     };
-    for (let i = 0; i < 14; i++) {
-      place();
-      let x0 = 9;
-      let x1 = -9;
-      let y0 = 9;
-      let y1 = -9;
-      for (const f of this.fitTo) {
-        p.copy(f).project(cam);
-        x0 = Math.min(x0, p.x);
-        x1 = Math.max(x1, p.x);
-        y0 = Math.min(y0, p.y);
-        y1 = Math.max(y1, p.y);
+    // One distance that fits from every side, so the house only turns and never moves.
+    if (this.fitted !== aspect) {
+      this.fitted = aspect;
+      this.dist = Math.max(house.length, house.depth) * 2;
+      for (let i = 0; i < 6; i++) {
+        let x = 0;
+        let low = 9;
+        let top = -9;
+        for (let n = 0; n < 24; n++) {
+          place((n * Math.PI) / 12, 0, this.dist);
+          for (const f of this.fitTo) {
+            p.copy(f).project(cam);
+            x = Math.max(x, Math.abs(p.x));
+            low = Math.min(low, p.y);
+            top = Math.max(top, p.y);
+          }
+        }
+        this.lift = [low, top];
+        this.dist *= Math.max(x / room.x, (top - low) / (room.top - room.low));
       }
-      const k = Math.max((x1 - x0) / (2 * want.x), (y1 - y0) / (want.top - want.low));
-      const half = Math.tan((FOV * Math.PI) / 360) * dist;
-      const e = cam.matrixWorld.elements;
-      const sx = ((x0 + x1) / 2) * half * aspect;
-      const sy = ((y0 + y1) / 2 - (want.top + want.low) / 2) * half;
-      target.x += e[0] * sx + e[4] * sy;
-      target.y += e[1] * sx + e[5] * sy;
-      target.z += e[2] * sx + e[6] * sy;
-      dist *= k;
     }
-    place();
+    const [low, top] = this.lift;
+    // Up or down to the middle of the free room, without changing the view
+    const e = cam.projectionMatrix.elements;
+    e[9] -= (room.top + room.low) / 2 - (low + top) / 2;
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    place(az, this.tilt, this.dist);
 
     const far = p.copy(dir).setY(0).normalize().multiplyScalar(-1e4).setY(0).project(cam);
     for (const m of this.shaders)
@@ -1309,15 +1307,16 @@ export class HouseScene {
       }
 
     this.bends();
-    const off = this.turn - Math.round(this.turn / (2 * Math.PI)) * 2 * Math.PI;
-    if (Math.abs(off) + Math.abs(this.tilt) > 0.02) {
-      this.o.onSpots(undefined);
-      return;
-    }
     const spots: Spots = {};
-    for (const [k, v] of Object.entries(this.spots) as [Spot, Vector3][]) {
-      p.copy(v).project(cam);
-      spots[k] = { x: ((p.x + 1) / 2) * this.size.x, y: ((1 - p.y) / 2) * this.size.y };
+    const off = this.turn - Math.round(this.turn / (2 * Math.PI)) * 2 * Math.PI;
+    for (const [k, { at, out }] of Object.entries(this.spots) as [Spot, Mark][]) {
+      const seen = Math.abs(off) < 0.2 && p.copy(cam.position).sub(at).dot(out) > 0;
+      p.copy(at).project(cam);
+      spots[k] = {
+        x: ((p.x + 1) / 2) * this.size.x,
+        y: ((1 - p.y) / 2) * this.size.y,
+        seen,
+      };
     }
     this.o.onSpots(spots);
   }

@@ -275,7 +275,7 @@ devices:
 
 ![A made-up house at night, with glowing windows, solar panels, a battery and a car](docs/images/house.jpg)
 
-A house in 3D that you describe with a few measurements. Power runs along the wires in the direction it really flows, and faster when there is more of it. The battery fills up, windows glow when the lights behind them are on, and day, night, rain and snow follow your sensors. Drag to turn it: the values then wait in a row at the lower edge. `show_car: false` leaves out the car and keeps the charger.
+A house in 3D that you describe with a few measurements. Power runs along the wires in the direction it really flows, and faster when there is more of it. The battery fills up, windows glow when the lights behind them are on, and day, night, rain and snow follow your sensors. Drag to turn it: it turns on the spot, and the values keep their places around it. `show_car: false` leaves out the car and keeps the charger.
 
 ```yaml
 type: custom:iridia-house

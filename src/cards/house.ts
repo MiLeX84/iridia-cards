@@ -1,4 +1,4 @@
-import { css, html, nothing, type PropertyValues } from "lit";
+import { css, html, nothing, svg, type PropertyValues } from "lit";
 import { tappable, type Tappable } from "../core/actions";
 import {
   IridiaCard,
@@ -108,11 +108,11 @@ const panelOptions: Options = [
 ];
 
 const thingOptions: Options = [
-  choice("kind", "Kind", ["battery", "heat_pump", "charger", "meter", "pole", "car"], "battery"),
+  choice("kind", "Kind", ["battery", "heat_pump", "charger", "gateway", "car"], "battery"),
   wall({ default: undefined }),
   number("at", "Place", -15, 55, { step: 0.01, unit: "m", help: AT }),
   metres("away", "Distance from the wall", 25, {
-    help: "For the pole and the car. For the meter and the charger: height above the ground.",
+    help: "For the car. For the gateway and the charger: height above the ground.",
   }),
 ];
 
@@ -156,7 +156,7 @@ interface Label {
 }
 
 /** From this width on the values float in the picture instead of below it. */
-const WIDE = 620;
+const WIDE = 760;
 
 export class IridiaHouse extends IridiaCard<Config> {
   static info: CardInfo = {
@@ -263,7 +263,7 @@ export class IridiaHouse extends IridiaCard<Config> {
   /** The colours and config that the scene was made with. */
   private look = "";
   private stale = true;
-  private spots?: Spots = {};
+  private spots: Spots = {};
   private wide = false;
   private problem?: string;
   private sizes?: ResizeObserver;
@@ -391,6 +391,7 @@ export class IridiaHouse extends IridiaCard<Config> {
     const old = changed.get("hass") as typeof this.hass;
     if (changed.has("dark") || (old && old.themes !== this.hass?.themes)) this.stale = true;
     void this.refresh();
+    this.link();
   }
 
   private building = false;
@@ -417,9 +418,8 @@ export class IridiaHouse extends IridiaCard<Config> {
             colors,
             animate: this.config.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches,
             onSpots: (spots) => {
-              const same = !spots && !this.spots;
               this.spots = spots;
-              if (!same) this.requestUpdate();
+              this.link();
             },
           });
           canvas.addEventListener("webglcontextlost", () => {
@@ -635,25 +635,46 @@ export class IridiaHouse extends IridiaCard<Config> {
     </button>`;
   }
 
-  /** Where the values were before the house was turned, so that they fade out in place. */
-  private places: Spots = {};
-
-  /** A value in the picture, tied to its thing with a line. */
-  private pin(l: Label) {
-    if (this.spots) this.places = this.spots;
-    const at = this.places[l.spot];
-    if (!at) return nothing;
-    const below = l.spot === "home" || l.spot === "battery";
-    // Near the edge of the card a value moves inwards.
-    const room = this.offsetWidth - at.x - 12;
-    const shift = room < 110 ? `calc(-100% + ${room}px)` : at.x < 122 ? `${12 - at.x}px` : "-50%";
-    const line = Math.max(10, Math.min(46, (this.scene?.height ?? 0) - at.y - 66));
-    return html`<div
-      class="pin ${l.spot} ${below ? "below" : ""}"
-      style="left:${at.x.toFixed(1)}px;top:${at.y.toFixed(1)}px;--c:${l.color};--shift:${shift};--line:${line}px"
-    >
-      ${this.label(l, true)}
-    </div>`;
+  /**
+   * Draws the thin lines from the values to their things. The values keep their places while
+   * the house turns, and the lines only show in the first view.
+   */
+  private link(): void {
+    const stage = this.renderRoot.querySelector<HTMLElement>(".stage");
+    const box = stage?.getBoundingClientRect();
+    if (!box?.width) return;
+    const find = (spot: string) =>
+      this.renderRoot.querySelector<HTMLElement>(`.around [data-spot=${spot}]`);
+    for (const line of this.renderRoot.querySelectorAll<SVGPathElement>(".links path")) {
+      const spot = line.dataset.spot as Spot;
+      const at = this.spots[spot];
+      const pill = find(spot)?.getBoundingClientRect();
+      const show = !!at?.seen && !!pill;
+      line.classList.toggle("off", !show);
+      if (!at || !pill) continue;
+      const left = pill.left - box.left;
+      const right = left + pill.width;
+      const y = pill.top - box.top;
+      if (spot === "grid") {
+        // From the side of the value, level and then up or down
+        const from = at.x < left ? left : right;
+        const mid = y + pill.height / 2;
+        const x = (from + at.x) / 2;
+        line.setAttribute("d", `M${from} ${mid}C${x} ${mid} ${x} ${at.y} ${at.x} ${at.y}`);
+      } else if (y < box.height / 2) {
+        const x = Math.max(left + 18, Math.min(right - 18, at.x));
+        // Only straight down: a slanted line would cross the house.
+        if (Math.abs(at.x - x) > 90) line.classList.add("off");
+        line.setAttribute("d", `M${x} ${y + pill.height}L${x} ${at.y}`);
+      } else if (at.x > left + 14 && at.x < right - 14)
+        line.setAttribute("d", `M${at.x} ${y}L${at.x} ${at.y}`);
+      else {
+        // Out of the side of the value and up to the thing, with one bend
+        const from = at.x < left ? left : right;
+        const mid = y + pill.height / 2;
+        line.setAttribute("d", `M${from} ${mid}Q${at.x} ${mid} ${at.x} ${at.y}`);
+      }
+    }
   }
 
   /** The weather outside, at the end of the title bar. */
@@ -680,6 +701,18 @@ export class IridiaHouse extends IridiaCard<Config> {
     </button>`;
   }
 
+  /** The values at fixed places around the house. */
+  private around(labels: Label[]) {
+    const at = (...spots: Spot[]) =>
+      spots.flatMap((s) => labels.filter((l) => l.spot === s)).map((l) => this.label(l, true));
+    return html`<svg class="links" aria-hidden="true">
+        ${labels.map((l) => svg`<path data-spot=${l.spot} style="--c:${l.color}"></path>`)}
+      </svg>
+      <div class="around top">${at("solar", "car")}</div>
+      <div class="around side">${at("grid")}</div>
+      <div class="around low">${at("home", "battery")}</div>`;
+  }
+
   protected body(): unknown {
     const c = this.config;
     const labels = c.labels ? this.labels() : [];
@@ -702,12 +735,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       ${
         labels.length
           ? pins
-            ? html`<div class="pins ${this.spots ? "" : "gone"}" ?inert=${!this.spots}>
-                  ${labels.map((l) => this.pin(l))}
-                </div>
-                <div class="dock ${this.spots ? "gone" : ""}" ?inert=${!!this.spots}>
-                  ${labels.map((l) => this.label(l))}
-                </div>`
+            ? this.around(labels)
             : html`<div class="row">${labels.map((l) => this.label(l))}</div>`
           : nothing
       }`;
@@ -752,7 +780,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         flex: 1 0 auto;
         overflow: hidden;
         margin: calc(var(--ir-pad) * -1) calc(var(--ir-pad) * -1) 0;
-        min-height: var(--h, clamp(270px, 56cqw, 620px));
+        min-height: var(--h, clamp(270px, 43cqw, 430px));
       }
       .head + .body .stage {
         margin-top: calc(var(--ir-pad) * -1 - 12px - 34px);
@@ -779,87 +807,48 @@ export class IridiaHouse extends IridiaCard<Config> {
         height: 100%;
         display: block;
       }
-      .pins {
+      .links,
+      .around {
         position: absolute;
-        inset: 0;
         z-index: 2;
         pointer-events: none;
       }
-      .pins,
-      .dock {
-        transition:
-          opacity 0.28s ease,
-          translate 0.28s ease;
+      .links {
+        inset: 0;
+        width: 100%;
+        height: 100%;
       }
-      .gone {
+      .links path {
+        fill: none;
+        stroke: var(--c);
+        stroke-width: 1.5;
+        opacity: 0.7;
+        transition: opacity 0.3s ease;
+      }
+      .links path.off {
         opacity: 0;
       }
-      .gone .pill-box {
-        pointer-events: none;
-      }
-      /* While the house is turned, the values wait in one row at the lower edge. */
-      .dock {
-        position: absolute;
-        inset: auto var(--ir-pad) var(--ir-pad);
-        z-index: 2;
+      .around {
         display: flex;
+        gap: 10px;
+      }
+      .top {
+        inset: 14px var(--ir-pad) auto;
         justify-content: center;
-        gap: 8px;
-        pointer-events: none;
       }
-      .dock.gone {
-        translate: 0 10px;
+      .side {
+        top: 50%;
+        right: var(--ir-pad);
+        translate: 0 -50%;
       }
-      .dock .pill-box {
+      .low {
+        inset: auto max(var(--ir-pad), 50% - 400px) var(--ir-pad);
+        justify-content: space-between;
+      }
+      .around .pill-box {
         pointer-events: auto;
         white-space: nowrap;
-      }
-      .dock .txt small:last-child {
-        display: none;
-      }
-      @container (min-width: 1000px) {
-        .dock .txt small:last-child {
-          display: block;
-        }
-      }
-      .pin {
-        position: absolute;
-        width: 0;
-        height: 0;
-      }
-      /* A thin line from the value to the thing it belongs to. */
-      .pin::before {
-        content: "";
-        position: absolute;
-        left: -0.75px;
-        bottom: 0;
-        width: 1.5px;
-        height: 34px;
-        background: linear-gradient(to top, transparent, var(--c) 40%);
-      }
-      .pin.below::before {
-        bottom: auto;
-        top: 0;
-        height: var(--line);
-        background: linear-gradient(to bottom, transparent, var(--c) 40%);
-      }
-      .pin .pill-box {
-        position: absolute;
-        left: 0;
-        bottom: 34px;
-        translate: var(--shift) 0;
-        width: max-content;
-        pointer-events: auto;
-      }
-      .pin.below .pill-box {
-        bottom: auto;
-        top: var(--line);
-      }
-      .pin.grid::before {
-        height: 16px;
-      }
-      .pin.grid .pill-box {
-        bottom: 16px;
+        box-shadow: 0 0 16px color-mix(in srgb, var(--c) 26%, transparent);
       }
       .pill-box {
         display: flex;
@@ -872,11 +861,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         border: 1px solid color-mix(in srgb, var(--c) 62%, transparent);
         background: color-mix(in srgb, var(--c) 9%, rgb(9 4 22 / 0.82));
       }
-      .pin .pill-box {
-        white-space: nowrap;
-        box-shadow: 0 0 16px color-mix(in srgb, var(--c) 26%, transparent);
-      }
-      .pill-box.idle {
+      .pill-box.pill-box.idle {
         border-color: color-mix(in srgb, var(--c) 30%, transparent);
         box-shadow: none;
       }

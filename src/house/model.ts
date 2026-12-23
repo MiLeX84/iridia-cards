@@ -7,7 +7,8 @@ export type Wall = "front" | "back" | "left" | "right";
 export const WALLS: readonly Wall[] = ["front", "back", "left", "right"];
 
 export type OpeningKind = "window" | "door" | "glass_door" | "bay";
-export type ThingKind = "battery" | "heat_pump" | "charger" | "meter" | "pole" | "car";
+export type ThingKind = "battery" | "heat_pump" | "charger" | "gateway" | "car";
+const THINGS: readonly unknown[] = ["battery", "heat_pump", "charger", "gateway", "car"];
 
 export interface Opening {
   wall: Wall;
@@ -35,7 +36,7 @@ export interface Thing {
   kind: ThingKind;
   wall: Wall;
   at: number;
-  /** From the wall. For a meter and a charger: its height on the wall. */
+  /** From the wall. For a gateway and a charger: its height on the wall. */
   away: number;
 }
 
@@ -198,7 +199,7 @@ export function buildHouse(c: HouseConfig, has: Has, view: View): House {
   }));
 
   const things = (c.equipment ?? [])
-    .filter((t) => !!t.kind && (t.kind !== "car" || has.showCar !== false))
+    .filter((t) => THINGS.includes(t.kind) && (t.kind !== "car" || has.showCar !== false))
     .map((t) => {
       const side = isWall(t.wall) ? t.wall : gable;
       return thing(box, t.kind!, side, t.at, t.away);
@@ -214,8 +215,7 @@ export function buildHouse(c: HouseConfig, has: Has, view: View): House {
   add(has.heatPump, "heat_pump", at(0.42));
   add(has.car, "charger", at(0.8));
   add(has.car && has.showCar !== false, "car", at(0.72));
-  add(has.grid, "meter", at(0.5));
-  add(has.grid, "pole", at(0.95));
+  add(has.grid, "gateway", at(0.62));
 
   return {
     length,
@@ -237,10 +237,8 @@ function thing(
   away: unknown,
 ): Thing {
   const len = wallLength(box, wall);
-  const free = kind === "pole" || kind === "car";
-  const usual = { pole: 6, car: 2.6, meter: 2.3, charger: 1.3 } as Partial<
-    Record<ThingKind, number>
-  >;
+  const free = kind === "car";
+  const usual = { car: 2.6, gateway: 1.35, charger: 1.3 } as Partial<Record<ThingKind, number>>;
   return {
     kind,
     wall,

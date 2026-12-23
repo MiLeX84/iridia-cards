@@ -507,10 +507,10 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 
 | Option | What it does | Value | Default |
 |---|---|---|---|
-| `kind` | Kind. | `battery`, `heat_pump`, `charger`, `meter`, `pole`, `car` | `battery` |
+| `kind` | Kind. | `battery`, `heat_pump`, `charger`, `gateway`, `car` | `battery` |
 | `wall` | Wall. Left and right as seen from the front. | `front`, `back`, `left`, `right` |  |
 | `at` | Place. From the left end of the wall to the middle, seen from outside. | number (m) |  |
-| `away` | Distance from the wall. For the pole and the car. For the meter and the charger: height above the ground. | number (m) |  |
+| `away` | Distance from the wall. For the car. For the gateway and the charger: height above the ground. | number (m) |  |
 
 ## iridia-rings
 

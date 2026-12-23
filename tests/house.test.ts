@@ -146,6 +146,12 @@ describe("the way around the house", () => {
     expect(wallsBetween(box, "left", 1, "right", 7).walls).toEqual(["left", "back", "right"]);
   });
 
+  it("knows only the things it can draw", () => {
+    const equipment = [{ kind: "pole" as never }, { kind: "gateway" as const }];
+    const h = buildHouse({ ...size, equipment }, none, "front_right");
+    expect(h.things.map((t) => t.kind)).toEqual(["gateway"]);
+  });
+
   it("can leave out the car but keep the charger", () => {
     const has = { solar: true, grid: true, battery: true, car: true, heatPump: false };
     const kinds = (showCar: boolean, equipment?: { kind: "car" }[]) =>
