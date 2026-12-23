@@ -20,6 +20,7 @@ describe("palettes", () => {
     expect(contrast(p.text!, p.tint!)).toBeGreaterThan(7);
     // Dark text on buttons in the accent colour.
     expect(contrast(p.accent!, "#1d1408")).toBeGreaterThan(4.5);
+    if (p.lights) expect(contrast(p.lights, "#1d1408")).toBeGreaterThan(4.5);
     for (const c of Object.values(p.colors ?? {})) expect(contrast(c, p.tint!)).toBeGreaterThan(3);
   });
   it("gives the colour names their values", () => {

@@ -629,7 +629,7 @@ export class IridiaRooms extends IridiaCard<Config> {
         --mdc-icon-size: 20px;
       }
       .bulb.on {
-        background: var(--ir-accent);
+        background: var(--ir-lights);
         color: #1d1408;
       }
       .bulb:disabled {

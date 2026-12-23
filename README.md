@@ -425,7 +425,10 @@ With `fill: true` the view tries every way to place the sections and keeps the o
 palette:
   scene: "linear-gradient(165deg, #04070c, #080b14)"
   tint: "#08131c"
+  fill: 0.6 # how solid the cards are, 0 to 1
+  line: 0.25 # how strong their edges are
   accent: "#6febfd"
+  lights: "#faee45" # lights that are on, otherwise the accent
   text: "#eefcff"
   edge: "#6febfd"
   colors:

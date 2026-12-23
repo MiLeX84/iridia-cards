@@ -75,8 +75,12 @@ export const atMost = (n: number | undefined, min: number, gap = 10): string =>
     ? `grid-template-columns:repeat(auto-fill,minmax(min(100%,max(${min}px,(100% - ${(n - 1) * gap}px)/${n} - 0.1px)),1fr))`
     : "";
 
-/** A darker step of the same hue, so light text stays readable on a filled bar. */
-export const dim = (c: string): string => `oklch(from ${c} calc(l * 0.76) calc(c * 0.95) h / 0.92)`;
+/**
+ * A darker step of the same hue, so light text stays readable on a filled bar.
+ * Yellow turns towards gold, because dark yellow looks olive.
+ */
+export const dim = (c: string): string =>
+  `oklch(from ${c} calc(l * 0.76) calc(c * 0.95) calc(h - 26 * max(0, 1 - max(h - 102, 102 - h) / 18)) / 0.92)`;
 
 /** The surface and the small parts that every card shares. */
 export const shell: CSSResult = css`
@@ -96,6 +100,7 @@ export const shell: CSSResult = css`
     --ir-track: color-mix(in srgb, var(--ir-ink) 14%, transparent);
     --ir-accent: var(--iridia-accent, #ffb454);
     --ir-accent-text: var(--ir-accent);
+    --ir-lights: var(--iridia-lights, var(--ir-accent));
     --ir-on-accent: #1d1408;
     --ir-inner: min(18px, var(--ir-radius));
     --ir-ok: #5ad48a;

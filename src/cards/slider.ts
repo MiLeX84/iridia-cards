@@ -225,7 +225,7 @@ export class IridiaSlider extends IridiaCard<Config> {
   private fill(i: Item): string {
     if (i.color) return this.color(i.color);
     const own = this.config.light_color ? lightColor(this.hass?.states[i.entity]) : undefined;
-    return own ?? "var(--ir-accent)";
+    return own ?? (domainOf(i.entity) === "light" ? "var(--ir-lights)" : "var(--ir-accent)");
   }
 
   private range(i: Item, c: Control, vertical: boolean) {

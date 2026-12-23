@@ -198,7 +198,7 @@ export abstract class IridiaCard<C extends BaseConfig = BaseConfig> extends LitE
   private applyVars(): void {
     const c = this.config;
     const vars = lookVars(c);
-    if (c.accent) vars["--ir-accent"] = this.color(c.accent);
+    if (c.accent) vars["--ir-accent"] = vars["--ir-lights"] = this.color(c.accent);
     const tint = cssSafe(c.tint);
     if (tint) vars["--ir-tint"] = this.color(tint);
     for (const v of this.vars) if (!(v in vars)) this.style.removeProperty(v);

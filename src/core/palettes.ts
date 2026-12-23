@@ -6,7 +6,13 @@ export interface Palette {
   scene?: string;
   /** Surface of the cards. */
   tint?: string;
+  /** How solid the cards are, 0 to 1. */
+  fill?: number;
+  /** How strong the edges of the cards are, 0 to 1. */
+  line?: number;
   accent?: string;
+  /** Buttons and sliders of lights that are on. Without it they take the accent. */
+  lights?: string;
   /** Text. A dark text colour switches the cards to their light mode. */
   text?: string;
   /** Edges of the cards. */
@@ -32,12 +38,14 @@ export const PALETTES = {
   },
   wine: {
     scene: [
-      glow("0% 0%", "rgba(190,52,84,.42)"),
+      glow("0% 0%", "rgba(190,52,84,.50)"),
       glow("100% 30%", "rgba(226,140,96,.24)"),
       glow("60% 110%", "rgba(110,30,86,.45)"),
-      "linear-gradient(165deg, #24090f 0%, #2d0f1b 55%, #16070d 100%)",
+      "linear-gradient(165deg, #150409 0%, #17060d 55%, #0b0306 100%)",
     ].join(", "),
-    tint: "#3b1423",
+    tint: "#3d1424",
+    fill: 0.6,
+    line: 0.26,
     accent: "#f4a98a",
     text: "#fcf0ec",
     colors: { solar: "#f3bd6a", battery: "#8fc7a4", home: "#e58ab4", light: "#f6c98a" },
@@ -48,18 +56,21 @@ export const PALETTES = {
       glow("100% 60%", "rgba(214,104,72,.40)"),
       "linear-gradient(165deg, #7c4a35 0%, #8d5540 45%, #623628 100%)",
     ].join(", "),
-    tint: "#4b281c",
+    tint: "#2c130b",
+    fill: 0.66,
+    line: 0.24,
     accent: "#ffcb8e",
     text: "#fff6ec",
     colors: { solar: "#ffd06b", battery: "#7fdcc0", home: "#d9b8ff", heat: "#ffa27a" },
   },
   cream: {
     scene: [
-      glow("8% 0%", "rgba(255,226,178,.95)"),
+      glow("8% 0%", "rgba(255,226,178,.75)"),
       glow("100% 50%", "rgba(238,170,126,.50)"),
-      "linear-gradient(165deg, #fbf1e0 0%, #f3dcc0 55%, #e9c4a3 100%)",
+      "linear-gradient(165deg, #f6e2c4 0%, #eccda9 55%, #dfb38c 100%)",
     ].join(", "),
     tint: "#fffaf1",
+    fill: 0.8,
     accent: "#e08a3c",
     text: "#38261a",
     colors: {
@@ -76,8 +87,10 @@ export const PALETTES = {
   },
   retro: {
     scene:
-      "radial-gradient(circle at 100% 100%, #2a170f 0 12vmin, #7d3322 12vmin 21vmin, #8c5024 21vmin 30vmin, #8a6a2e 30vmin 39vmin, #33574f 39vmin 48vmin, transparent 48.2vmin), radial-gradient(70% 60% at 0% 0%, rgba(226,129,47,.30), transparent 72%), linear-gradient(165deg, #2c1a11 0%, #38210f 55%, #21130c 100%)",
-    tint: "#2f1c12",
+      "radial-gradient(circle at 100% 100%, #2a170f 0 12vmin, #7d3322 12vmin 21vmin, #8c5024 21vmin 30vmin, #8a6a2e 30vmin 39vmin, #33574f 39vmin 48vmin, transparent 48.2vmin), radial-gradient(70% 60% at 0% 0%, rgba(226,129,47,.30), transparent 72%), linear-gradient(165deg, #170c07 0%, #1b0f07 55%, #0e0704 100%)",
+    tint: "#38200f",
+    fill: 0.66,
+    line: 0.26,
     accent: "#eab04a",
     text: "#fbeed6",
     edge: "#e9c48c",
@@ -98,9 +111,11 @@ export const PALETTES = {
     scene: [
       glow("50% 104%", "rgba(255,138,76,.62)", "70% 34%"),
       glow("50% 96%", "rgba(255,62,150,.45)", "95% 50%"),
-      "linear-gradient(180deg, #0d0524 0%, #1f0a45 45%, #4a1163 80%, #7a1c66 100%)",
+      "linear-gradient(180deg, #080216 0%, #0f0428 45%, #2c0a44 80%, #5a1452 100%)",
     ].join(", "),
-    tint: "#1f0c3f",
+    tint: "#230d49",
+    fill: 0.62,
+    line: 0.26,
     accent: "#ff7ac8",
     text: "#fbeeff",
     edge: "#ff9ddb",
@@ -153,10 +168,11 @@ export const PALETTES = {
     ].join(", "),
     tint: "#140a28",
     accent: "#ff5fb0",
+    lights: "#ffe645",
     text: "#f8f0ff",
     edge: "#c9a4ff",
     colors: {
-      solar: "#ffc56b",
+      solar: "#ffe645",
       battery: "#57d9ff",
       home: "#b07cff",
       export: "#5b8cff",
@@ -164,16 +180,18 @@ export const PALETTES = {
       car: "#ff5fb0",
       heat: "#ff6f91",
       water: "#57d9ff",
-      light: "#ff9ed0",
+      light: "#ffe645",
     },
   },
   arctic: {
     scene: [
       glow("20% 0%", "rgba(110,214,220,.32)", "70% 45%"),
       glow("100% 20%", "rgba(96,140,240,.26)"),
-      "linear-gradient(170deg, #081626 0%, #0d2740 55%, #071220 100%)",
+      "linear-gradient(170deg, #030a14 0%, #051120 55%, #02070e 100%)",
     ].join(", "),
-    tint: "#10283d",
+    tint: "#112e49",
+    fill: 0.62,
+    line: 0.26,
     accent: "#9fe0ff",
     text: "#eff8ff",
     edge: "#c4e8ff",
@@ -184,7 +202,8 @@ export const PALETTES = {
       glow("50% -10%", "rgba(88,116,150,.24)", "80% 45%"),
       "linear-gradient(180deg, #06080b 0%, #000000 100%)",
     ].join(", "),
-    tint: "#161c23",
+    tint: "#171d25",
+    fill: 0.8,
     accent: "#9dbfe6",
     text: "#f1f5f9",
     colors: { solar: "#efc868", battery: "#6cc7b5", home: "#a9a3ec", light: "#f3d489" },
@@ -219,14 +238,18 @@ export function paletteVars(value: unknown): Record<string, string> {
   set("--iridia-tint", p.tint);
   set("--iridia-accent", p.accent);
   set("--iridia-edge", p.edge);
+  set("--iridia-lights", p.lights);
+  if (typeof p.fill === "number") out["--iridia-fill"] = String(p.fill);
+  if (typeof p.line === "number") out["--iridia-line"] = String(p.line);
   set("--primary-text-color", p.text);
   if (p.text && out["--primary-text-color"])
     set("--secondary-text-color", `color-mix(in srgb, ${p.text} 80%, transparent)`);
   if (out["--iridia-tint"]) {
     // For cards that are not ours, and iridia-chart.
-    out["--ha-card-background"] = `color-mix(in srgb, ${out["--iridia-tint"]} 52%, transparent)`;
+    out["--ha-card-background"] =
+      `color-mix(in srgb, ${out["--iridia-tint"]} ${Math.round((p.fill ?? 0.52) * 100)}%, transparent)`;
     out["--ha-card-border-color"] =
-      `color-mix(in srgb, ${out["--iridia-edge"] ?? out["--primary-text-color"] ?? "#fff"} 20%, transparent)`;
+      `color-mix(in srgb, ${out["--iridia-edge"] ?? out["--primary-text-color"] ?? "#fff"} ${Math.round((p.line ?? 0.2) * 100)}%, transparent)`;
   }
   const colors = p.colors ?? {};
   for (const [name, same] of Object.entries(SAME)) set(`--iridia-color-${name}`, colors[same]);
