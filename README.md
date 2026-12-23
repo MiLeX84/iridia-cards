@@ -1,0 +1,423 @@
+# Iridia
+
+One set of glass cards for Home Assistant: graphs, sliders, rooms, energy flow, weather, media, pop-ups and floating windows. One file, one look, and a form for every card.
+
+![A dashboard made with Iridia cards on a dusk background](docs/images/home.jpg)
+
+<sub>All pictures show a demo home with made-up data.</sub>
+
+- **Set up by hand or in the form.** Every card has a visual editor with a live preview. Every part of a card has its own on/off flag. The YAML stays short, because only what you change is written.
+- **Glass that you control.** Five looks, and per card the colour, fill, blur, corners and tint.
+- **Pop-ups and pop-outs.** Open any cards over the page, or lift a card off the page into a window you can move.
+- **Works with everything.** Any card, from Home Assistant or from others, can sit inside a pop-up or a panel.
+- **Light and dark, phone and desktop, mouse, touch and keyboard.**
+
+| Pop-up of a room | Floating window |
+| --- | --- |
+| ![Pop-up with the lights, heating and blinds of a room](docs/images/room.jpg) | ![The heating dial floating over the dashboard](docs/images/window.jpg) |
+
+| Light theme | Visual editor |
+| --- | --- |
+| ![The same dashboard in the light theme](docs/images/day.jpg) | ![The editor of the slider card with its switches](docs/images/editor.jpg) |
+
+## Install
+
+### With HACS (Marketplace)
+
+1. Open **HACS** in Home Assistant. Recent versions call it **Marketplace**.
+2. Open the menu with the three dots and choose **Custom repositories**.
+3. Add `https://github.com/MiLeX84/iridia-cards` with the type **Dashboard**.
+4. Search for **Iridia**, choose **Download**, and reload the page.
+
+### By hand
+
+1. Download `iridia-cards.js` from the [latest release](https://github.com/MiLeX84/iridia-cards/releases/latest).
+2. Put it in the `www` folder of your Home Assistant configuration.
+3. Go to **Settings > Dashboards > Resources** (in the menu with the three dots) and add `/local/iridia-cards.js` as a **JavaScript module**.
+
+Tested with Home Assistant 2026.12.
+
+## Your first card
+
+1. Open a dashboard and choose the pencil, then **Add card**.
+2. Search for **Iridia** and pick a card. It starts with entities it finds in your home.
+3. Change it in the form. **What to show** holds the flags, **Look** the colours and glass, **Taps** the actions.
+
+The same card in YAML:
+
+```yaml
+type: custom:iridia-graph
+title: Power
+entities:
+  - sensor.solar_power
+  - entity: sensor.home_power
+    name: Home
+    color: deep-purple
+```
+
+Turn something off with its flag:
+
+```yaml
+type: custom:iridia-graph
+title: Power
+entities:
+  - sensor.solar_power
+range_buttons: false
+legend: false
+```
+
+**[Every card and option](docs/cards.md)** is listed in one page.
+
+## The cards
+
+| Card | What it is for |
+| --- | --- |
+| [iridia-graph](#iridia-graph) | Lines, filled lines and bars over hours, days or months |
+| [iridia-slider](#iridia-slider) | Lights, blinds, fans, volume, heating and numbers |
+| [iridia-tiles](#iridia-tiles) | Values and switches, with colours by value and a padlock |
+| [iridia-buttons](#iridia-buttons) | Scenes, scripts, pages and pop-ups |
+| [iridia-rooms](#iridia-rooms) | A tile per room, filled in from your areas |
+| [iridia-glance](#iridia-glance) | Page title, key values and alerts |
+| [iridia-flow](#iridia-flow) | Where the power goes right now |
+| [iridia-rings](#iridia-rings) | Rings, gauges and bars against a target |
+| [iridia-media](#iridia-media) | Artwork, buttons and volume of a player |
+| [iridia-weather](#iridia-weather) | The weather now, by hour and by day |
+| [iridia-popup](#iridia-popup) | Cards that open over the page |
+| [iridia-panel](#iridia-panel) | Cards together, as a grid, tabs, folded or to swipe |
+| [iridia-view](#iridia-view) | A page layout without holes, with a background |
+| [iridia-chart](#iridia-chart) | Any Apache ECharts chart, in YAML |
+| [iridia-style](#iridia-style), [iridia-windy](#iridia-windy), [iridia-met-eireann](#iridia-met-eireann) | Style any card, the Windy map, Irish weather warnings |
+
+### iridia-graph
+
+```yaml
+type: custom:iridia-graph
+title: Energy per day
+range: 30d
+ranges: [7d, 30d, 1y]
+entities:
+  - entity: sensor.solar_energy
+    color: amber
+  - entity: sensor.home_energy
+    color: deep-purple
+lines:
+  - value: 20
+    label: Goal
+```
+
+Energy meters become bars and measurements become lines, unless you set `style`. Tap a name in the legend to hide that line.
+
+### iridia-slider
+
+`layout` is `bars`, `columns` or `dial`.
+
+```yaml
+type: custom:iridia-slider
+title: Lights
+layout: columns
+entities:
+  - light.ceiling
+  - light.desk
+```
+
+One light can have more than one slider:
+
+```yaml
+type: custom:iridia-slider
+title: Desk
+entities:
+  - light.desk
+  - entity: light.desk
+    control: color_temp
+    name: Warmth
+  - entity: light.desk
+    control: hue
+    name: Colour
+```
+
+A value is sent when you let go. Set `live: true` to send it while you drag.
+
+### iridia-tiles
+
+```yaml
+type: custom:iridia-tiles
+title: Kitchen
+lock: true
+entities:
+  - switch.coffee_machine
+  - entity: sensor.co2
+    rules:
+      - above: 0
+        color: green
+      - above: 800
+        color: orange
+      - above: 1400
+        color: red
+  - entity: sensor.battery_level
+    bar: true
+```
+
+The last rule that fits wins, so write rules from mild to serious. A rule has `above`, `below` or `state`, and can set `color` and `label` (text to show instead). The padlock and `confirm` guard against accidental taps. They are not access control.
+
+### iridia-buttons
+
+```yaml
+type: custom:iridia-buttons
+columns: 2
+buttons:
+  - entity: scene.evening
+  - name: Everything off
+    icon: mdi:power
+    confirm: true
+    tap_action:
+      action: perform-action
+      perform_action: light.turn_off
+      target:
+        entity_id: all
+```
+
+### iridia-rooms
+
+```yaml
+type: custom:iridia-rooms
+title: Rooms
+```
+
+That is all it needs. Without `rooms`, it shows every area that has a temperature or a light. A tap opens the room, with its lights, blinds, heating and a graph. To choose the rooms yourself:
+
+```yaml
+type: custom:iridia-rooms
+rooms:
+  - area: kitchen
+  - area: bedroom
+    name: Our bedroom
+    alerts:
+      - binary_sensor.bedroom_window
+```
+
+### iridia-glance
+
+```yaml
+type: custom:iridia-glance
+date: true
+values:
+  - sensor.outside_temperature
+alerts:
+  - binary_sensor.back_door
+  - entity: sensor.bathroom_humidity
+    above: 65
+    name: Bathroom humid, {value}
+all_good: All is well
+```
+
+An alert shows only while it is true.
+
+### iridia-flow
+
+```yaml
+type: custom:iridia-flow
+title: Energy now
+solar:
+  - sensor.solar_power
+grid: sensor.grid_power
+battery: sensor.battery_power
+battery_level: sensor.battery_level
+devices:
+  - entity: sensor.car_charger_power
+    name: Car
+```
+
+`grid` is above zero while you take power, and `battery` is above zero while it gives power. If yours is the other way round, set `invert_grid: true` or `invert_battery: true`.
+
+### iridia-rings
+
+`shape` is `rings`, `gauges` or `bars`.
+
+```yaml
+type: custom:iridia-rings
+title: Today
+entities:
+  - entity: sensor.solar_energy_today
+    max: 20
+  - sensor.battery_level
+```
+
+### iridia-media
+
+```yaml
+type: custom:iridia-media
+entity: media_player.kitchen
+artwork_background: true
+source: true
+```
+
+### iridia-weather
+
+```yaml
+type: custom:iridia-weather
+entity: weather.home
+days: 5
+```
+
+### iridia-popup
+
+The card is invisible on the page. It opens when the address ends in its `hash`, so any card with a **Navigate** action can open it, and the back button closes it.
+
+```yaml
+type: custom:iridia-popup
+hash: "#lights"
+title: All lights
+cards:
+  - type: custom:iridia-slider
+    entities:
+      - light.ceiling
+  - type: entities
+    entities:
+      - light.desk
+```
+
+```yaml
+type: tile
+entity: light.ceiling
+tap_action:
+  action: navigate
+  navigation_path: "#lights"
+```
+
+`mode` is `auto` (a sheet on phones, a centred window on larger screens), `sheet`, `center`, `side` or `full`.
+
+Iridia cards can also open a pop-up that is written in the button itself:
+
+```yaml
+type: custom:iridia-buttons
+buttons:
+  - name: Heating
+    icon: mdi:radiator
+    tap_action:
+      action: popup
+      popup:
+        title: Heating
+        cards:
+          - type: thermostat
+            entity: climate.home
+```
+
+### iridia-panel
+
+`layout` is `grid`, `tabs`, `fold` or `swipe`. Tabs are named after the title of each card.
+
+```yaml
+type: custom:iridia-panel
+title: Climate
+layout: tabs
+cards:
+  - type: custom:iridia-rings
+    title: Now
+    entities:
+      - sensor.living_room_humidity
+  - type: custom:iridia-graph
+    title: Today
+    entities:
+      - sensor.living_room_temperature
+```
+
+### Floating windows
+
+Set `pop_out: true` on any Iridia card. A button in its title bar lifts it into a window that you can move, resize and keep open on other pages. The window stays after a reload, in that browser only. **Put back** returns it.
+
+## Looks
+
+![The five looks: glass, clear, smoked, solid and outline](docs/images/looks.jpg)
+
+Every card takes these, in the form under **Look** or in YAML:
+
+```yaml
+type: custom:iridia-slider
+entities:
+  - cover.living_room
+look: smoked # glass, clear, smoked, solid, outline, theme, none
+accent: teal # a name or any CSS colour
+opacity: 60
+blur: 30
+radius: 28
+tint: "#102a3a"
+```
+
+`look: theme` uses the card background of your theme. `look: none` takes the surface away.
+
+Glass needs something behind it. Set a background picture in the settings of the view, or use a scene of `iridia-view`.
+
+To set the look for all cards at once, add variables to your theme:
+
+```yaml
+my_theme:
+  iridia-accent: "#6cc3ff"
+  iridia-tint: "#0c1e28"
+  iridia-fill: "0.46"
+  iridia-blur: 22px
+  iridia-line: "0.2"
+  iridia-radius: 24px
+  iridia-pad: 18px
+```
+
+### iridia-view
+
+A page layout that puts each section under the shortest column. It takes the same `sections` as Home Assistant's own Sections layout, and you edit it the same way. Set it in the YAML of the view:
+
+```yaml
+type: custom:iridia-view
+title: Home
+scene: dusk # dusk, night, day, forest, ember, ocean, slate, or any CSS background
+max_columns: 4
+column_min_width: 340
+sections: []
+```
+
+## Charts and other cards
+
+### iridia-chart
+
+Everything [Apache ECharts](https://echarts.apache.org/examples/en/index.html) can draw, with live data. See **[Any ECharts chart](docs/charts.md)**.
+
+### iridia-style
+
+Puts any other card in and changes its background, border and CSS variables. See **[Style, maps and warnings](docs/more.md#iridia-style)**.
+
+### iridia-windy
+
+The Windy.com weather map with a scroll lock. See **[its options](docs/more.md#iridia-windy)**.
+
+### iridia-met-eireann
+
+Hours, days and official warnings from the Irish weather service. See **[its options](docs/more.md#iridia-met-eireann)**.
+
+## Coming from ECharts Live Card
+
+Iridia contains all its cards under their old names. Install Iridia, remove ECharts Live Card, and reload. Your dashboards need no change. **[Old and new names](docs/more.md#older-cards)**.
+
+## Privacy
+
+Iridia sends nothing about your home anywhere. Two cards talk to outside services, and only if you use them: `iridia-windy` loads the map of Windy.com for the place you set, and `iridia-met-eireann` reads warnings from met.ie and, unless you set `extra_hours: none`, extra forecast hours from Open-Meteo for your location rounded to about 1 km.
+
+## Something is wrong
+
+- **"Custom element doesn't exist"**: reload the page without the cache (Ctrl+F5). In the app: Settings > Companion app > Debugging > Reset frontend cache.
+- **The card shows a message**: it names the option and what to do.
+- **No glass effect**: the page has no background, or the device has blur turned off.
+- Still stuck? [Open an issue](https://github.com/MiLeX84/iridia-cards/issues) with the YAML of the card. Take out private names first.
+
+## Build it yourself
+
+```bash
+npm install
+npm test
+npm run build # dist/iridia-cards.js
+```
+
+A card is one file in `src/cards` with its options as a list. The form, the checks, the short YAML and [docs/cards.md](docs/cards.md) all come from that list.
+
+## Credits and licence
+
+Iridia started as a fork of [ECharts Raw Card](https://github.com/rsr5/lovelace-echarts-raw-card) by Robin Ridler. The chart card is still built on that work. Charts are drawn by [Apache ECharts](https://echarts.apache.org).
+
+[MIT licence](LICENSE). Licences of the included projects: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

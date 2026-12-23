@@ -1,0 +1,491 @@
+# Every card and option
+
+Made from the code by `npm run docs`. Everything here is also in the visual editor.
+A list of entities may hold plain ids (`- light.lamp`) or an entry with options (`- entity: light.lamp`).
+
+## On every card
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `title` | Title. | text |  |
+| `icon` | Icon. | icon |  |
+| `header` | Title bar. | `true` or `false` | `true` |
+| `show_icon` | Icon in the title bar. | `true` or `false` | `true` |
+| `pop_out` | Pop-out button. Lifts the card into a window that floats. | `true` or `false` | `false` |
+| `animate` | Movement. | `true` or `false` | `true` |
+| `look` | Look. How the card's surface looks. | `auto`, `glass`, `clear`, `smoked`, `solid`, `outline`, `theme`, `none` | `auto` |
+| `accent` | Accent colour. Any colour name or CSS colour. | colour |  |
+| `opacity` | Fill. 0 is clear, 100 is solid. | number (%) |  |
+| `blur` | Blur. | number (px) |  |
+| `radius` | Corner radius. | number (px) |  |
+| `padding` | Inner space. | number (px) |  |
+| `tint` | Glass tint. A CSS colour that tints the surface. | text |  |
+| `shadow` | Shadow. | `true` or `false` | `true` |
+| `tap_action` | Tap on the title bar. Also: popup. See the documentation. | action |  |
+| `hold_action` | Hold on the title bar. | action |  |
+
+## Colour rules
+
+For every `rules` list below. The last rule that fits wins.
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `above` | Above. | number |  |
+| `below` | Below. | number |  |
+| `state` | Or: exactly this state. | text |  |
+| `color` | Colour. | colour |  |
+| `label` | Text to show instead. | text |  |
+
+## iridia-graph
+
+Lines, filled lines and bars with buttons for hours, days and months.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entities` (needed) | Entities. | list, see below |  |
+| `range` | Time shown first. | `today`, `1h`, `6h`, `24h`, `3d`, `7d`, `30d`, `90d`, `1y` | `24h` |
+| `ranges` | Range buttons. | any of `today`, `1h`, `6h`, `24h`, `3d`, `7d`, `30d`, `90d`, `1y` | `[24h, 7d, 30d]` |
+| `style` | Drawn as. Automatic uses bars for meters and filled lines for the rest. | `auto`, `area`, `line`, `bar`, `step` | `auto` |
+| `lines` | Marker lines. | list, see below |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `range_buttons` | Range buttons. | `true` or `false` | `true` |
+| `legend` | Legend. Tap a name in it to hide that line. | `true` or `false` | `true` |
+| `current_values` | Values in the legend. | `true` or `false` | `true` |
+| `fill` | Fill under lines. | `true` or `false` | `true` |
+| `smooth` | Smooth lines. | `true` or `false` | `true` |
+| `grid_lines` | Grid lines. | `true` or `false` | `true` |
+| `time_axis` | Time axis. | `true` or `false` | `true` |
+| `value_axis` | Value axis. | `true` or `false` | `true` |
+| `tooltip` | Details on touch. | `true` or `false` | `true` |
+| `stacked` | Stacked. | `true` or `false` | `false` |
+| `from_zero` | Start at zero. | `true` or `false` | `false` |
+| `zoom` | Zoom. Pinch, or scroll the mouse wheel over the graph. | `true` or `false` | `false` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `height` | Graph height. | number (px) |  |
+| `min` | Axis from. | number |  |
+| `max` | Axis to. | number |  |
+
+### Each entry of `entities`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Entity. | entity |  |
+| `name` | Name. | text |  |
+| `color` | Colour. | colour |  |
+| `style` | Drawn as. | `auto`, `area`, `line`, `bar`, `step` | `auto` |
+| `attribute` | Attribute. Draws an attribute instead of the state. | text |  |
+| `unit` | Unit. | text |  |
+| `decimals` | Decimals. | number |  |
+| `scale` | Multiply by. | number |  |
+| `invert` | Below zero. | `true` or `false` | `false` |
+| `dashed` | Dashed. | `true` or `false` | `false` |
+
+### Each entry of `lines`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `value` (needed) | Value. | number |  |
+| `label` | Label. | text |  |
+| `color` | Colour. | colour |  |
+
+## iridia-slider
+
+Flat, upright or round sliders for lights, blinds, fans, volume, heating and numbers.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entities` (needed) | Entities. | list, see below |  |
+| `layout` | Shape. | `bars`, `columns`, `dial` | `bars` |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `names` | Names. | `true` or `false` | `true` |
+| `values` | Values. | `true` or `false` | `true` |
+| `icons` | Icons. | `true` or `false` | `true` |
+| `light_color` | Colour of the light. Fills a light's slider in its own colour. | `true` or `false` | `true` |
+| `glow` | Glow. | `true` or `false` | `true` |
+| `ticks` | Tick marks. | `true` or `false` | `true` |
+| `buttons` | Plus and minus. | `true` or `false` | `true` |
+| `current` | Measured value. | `true` or `false` | `true` |
+| `live` | Set while dragging. Sends the value during the drag, not only at the end. | `true` or `false` | `false` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `size` | Slider size. Height of the bars, or the width of the dial. | number (px) |  |
+
+### Each entry of `entities`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Entity. | entity |  |
+| `name` | Name. | text |  |
+| `icon` | Icon. | icon |  |
+| `color` | Colour. | colour |  |
+| `control` | What it sets. | `auto`, `brightness`, `color_temp`, `hue`, `tilt`, `low`, `high` | `auto` |
+| `min` | Lowest. | number |  |
+| `max` | Highest. | number |  |
+| `step` | Step. | number |  |
+| `tap_action` | Tap on the name. | action |  |
+| `hold_action` | Hold on the name. | action |  |
+
+## iridia-tiles
+
+Values, switches, scenes and scripts as equal tiles, with colours by value and a padlock.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entities` (needed) | Entities. | list, see below |  |
+| `columns` | Columns. Empty: as many as fit. | number |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `icons` | Icons. | `true` or `false` | `true` |
+| `names` | Names. | `true` or `false` | `true` |
+| `values` | Values. | `true` or `false` | `true` |
+| `last_changed` | Time of the last change. | `true` or `false` | `false` |
+| `color_when_on` | Colour what is on. | `true` or `false` | `true` |
+| `vertical` | Icon on top. | `true` or `false` | `false` |
+| `lock` | Padlock. Tiles that switch something work only after a tap on the padlock. | `true` or `false` | `false` |
+
+### Each entry of `entities`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Entity. | entity |  |
+| `name` | Name. | text |  |
+| `icon` | Icon. | icon |  |
+| `color` | Colour. | colour |  |
+| `attribute` | Attribute. Shows an attribute instead of the state. | text |  |
+| `unit` | Unit. | text |  |
+| `decimals` | Decimals. | number |  |
+| `bar` | Bar under the value. | `true` or `false` | `false` |
+| `bar_max` | Bar is full at. | number |  |
+| `wide` | Two columns wide. | `true` or `false` | `false` |
+| `confirm` | Second tap to confirm. | `true` or `false` | `false` |
+| `tap_action` | Tap. | action |  |
+| `hold_action` | Hold. | action |  |
+| `double_tap_action` | Double tap. | action |  |
+| `rules` | Colour rules. Colours by value. The last rule that fits wins. | list of [colour rules](#colour-rules) |  |
+
+## iridia-buttons
+
+Buttons for scenes, scripts, pages and pop-ups.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `buttons` (needed) | Buttons. | list, see below |  |
+| `shape` | Shape. | `wide`, `tall`, `round` | `wide` |
+| `columns` | Columns. Empty: as many as fit. | number |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `icons` | Icons. | `true` or `false` | `true` |
+| `names` | Names. | `true` or `false` | `true` |
+
+### Each entry of `buttons`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `name` | Name. | text |  |
+| `icon` | Icon. | icon |  |
+| `color` | Colour. | colour |  |
+| `entity` | Entity. Lights the button while this is on. | entity |  |
+| `tap_action` | Tap. | action |  |
+| `hold_action` | Hold. | action |  |
+| `double_tap_action` | Double tap. | action |  |
+| `confirm` | Second tap to confirm. | `true` or `false` | `false` |
+
+## iridia-rooms
+
+A tile per room, filled in from your areas. A tap opens the room as a pop-up.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `rooms` | Rooms. Empty: every area that has a temperature or a light. | list, see below |  |
+| `columns` | Columns. Empty: as many as fit. | number |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `temperature` | Temperature. | `true` or `false` | `true` |
+| `humidity` | Humidity. | `true` or `false` | `true` |
+| `lights` | Lights that are on. | `true` or `false` | `true` |
+| `light_button` | Light button. Switches all lights of the room. | `true` or `false` | `true` |
+| `alerts` | Open windows and leaks. | `true` or `false` | `true` |
+| `color_by_comfort` | Colour by comfort. Blue when cold, orange when warm or humid. | `true` or `false` | `true` |
+| `room_popup` | Pop-up for each room. Lights, blinds, heating and a graph of the room. | `true` or `false` | `true` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `cold_below` | Cold below. | number | `18` |
+| `warm_above` | Warm above. | number | `25` |
+| `humid_above` | Humid above. | number (%) | `65` |
+
+### Each entry of `rooms`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `area` | Area. Fills in everything below. | area |  |
+| `name` | Name. | text |  |
+| `icon` | Icon. | icon |  |
+| `temperature` | Temperature. | entity |  |
+| `humidity` | Humidity. | entity |  |
+| `lights` | Lights. | list of entities |  |
+| `alerts` | Shows when on. For example a window or motion sensor. | list of entities |  |
+| `tap_action` | Tap. | action |  |
+| `hold_action` | Hold. | action |  |
+| `popup` | Own pop-up. Cards for this room's pop-up, in place of the automatic one. | object |  |
+
+## iridia-glance
+
+A page title or greeting, a few key values, and alerts that only show when they matter.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `title` | Title. Empty: a greeting for the time of day. | text |  |
+| `values` | Values. | list, see below |  |
+| `alerts` | Alerts. | list, see below |  |
+| `all_good` | Text without alerts. For example: All is well. | text |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `greeting` | Greeting. Used when there is no title. | `true` or `false` | `true` |
+| `clock` | Clock. | `true` or `false` | `false` |
+| `date` | Date. | `true` or `false` | `false` |
+| `icons` | Icons. | `true` or `false` | `false` |
+
+### Each entry of `values`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Entity. | entity |  |
+| `name` | Name. | text |  |
+| `icon` | Icon. | icon |  |
+| `color` | Colour. | colour |  |
+| `attribute` | Attribute. | text |  |
+| `unit` | Unit. | text |  |
+| `decimals` | Decimals. | number |  |
+| `rules` | Colour rules. | list of [colour rules](#colour-rules) |  |
+| `tap_action` | Tap. | action |  |
+| `hold_action` | Hold. | action |  |
+
+### Each entry of `alerts`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Entity. | entity |  |
+| `name` | Text. {value} is replaced by the value. | text |  |
+| `icon` | Icon. | icon |  |
+| `color` | Colour. | colour |  |
+| `above` | Shows above. | number |  |
+| `below` | Shows below. | number |  |
+| `state` | Shows at this state. Empty: shows when on, open, unlocked or a problem. | text |  |
+| `tap_action` | Tap. | action |  |
+
+## iridia-flow
+
+Where the power comes from and goes to right now: solar, grid, battery, home and devices.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `solar` | Solar power. | list of entities |  |
+| `grid` | Grid power. Above zero when you take from the grid. | entity |  |
+| `grid_export` | Power to the grid. Only if your meter has two sensors. | entity |  |
+| `battery` | Battery power. Above zero when the battery gives power. | entity |  |
+| `battery_level` | Battery level. | entity |  |
+| `home` | Home power. Empty: worked out from the others. | entity |  |
+| `devices` | Devices. | list, see below |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `names` | Names. | `true` or `false` | `true` |
+| `values` | Values. | `true` or `false` | `true` |
+| `invert_grid` | Turn grid around. When your sensor is below zero while you take power. | `true` or `false` | `false` |
+| `invert_battery` | Turn battery around. When your sensor is above zero while it charges. | `true` or `false` | `false` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `tolerance` | Hide below. | number (W) | `15` |
+| `solar_color` | Solar colour. | colour |  |
+| `grid_color` | Grid colour. | colour |  |
+| `battery_color` | Battery colour. | colour |  |
+| `home_color` | Home colour. | colour |  |
+
+### Each entry of `devices`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Power. | entity |  |
+| `name` | Name. | text |  |
+| `icon` | Icon. | icon |  |
+| `color` | Colour. | colour |  |
+
+## iridia-rings
+
+Values against a target, as rings, gauges or bars.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entities` (needed) | Entities. | list, see below |  |
+| `shape` | Shape. | `rings`, `gauges`, `bars` | `rings` |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `names` | Names. | `true` or `false` | `true` |
+| `values` | Values. | `true` or `false` | `true` |
+| `track` | Track. The empty part of the ring. | `true` or `false` | `true` |
+| `glow` | Glow. | `true` or `false` | `false` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `size` | Ring size. | number (px) |  |
+
+### Each entry of `entities`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Entity. | entity |  |
+| `name` | Name. | text |  |
+| `icon` | Icon. | icon |  |
+| `color` | Colour. | colour |  |
+| `min` | Empty at. | number |  |
+| `max` | Full at. Empty: 100. | number |  |
+| `max_entity` | Or: full at the value of. | entity |  |
+| `attribute` | Attribute. | text |  |
+| `unit` | Unit. | text |  |
+| `decimals` | Decimals. | number |  |
+| `rules` | Colour rules. | list of [colour rules](#colour-rules) |  |
+| `tap_action` | Tap. | action |  |
+
+## iridia-media
+
+What is playing, with artwork, buttons, a volume slider and sources.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Player. | entity |  |
+| `name` | Name. | text |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `artwork` | Artwork. | `true` or `false` | `true` |
+| `artwork_background` | Artwork as background. Blurred, behind the whole card. | `true` or `false` | `false` |
+| `controls` | Buttons. | `true` or `false` | `true` |
+| `volume` | Volume slider. | `true` or `false` | `true` |
+| `progress` | Progress. | `true` or `false` | `true` |
+| `source` | Source list. | `true` or `false` | `false` |
+| `power` | Power button. | `true` or `false` | `false` |
+| `compact` | One row. | `true` or `false` | `false` |
+
+## iridia-weather
+
+The weather now, the coming hours, and the coming days with a temperature bar each.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Weather. | entity |  |
+| `forecast` | Forecast. | `both`, `daily`, `hourly`, `none` | `both` |
+| `days` | Days. | number | `5` |
+| `hours` | Hours. | number | `24` |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `current` | Weather now. | `true` or `false` | `true` |
+| `details` | Humidity, wind and pressure. | `true` or `false` | `true` |
+| `rain` | Rain. | `true` or `false` | `true` |
+| `wind` | Wind in the forecast. | `true` or `false` | `false` |
+
+## iridia-popup
+
+Cards that open over the page. Shows on the dashboard only while you edit it.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `hash` (needed) | Address. For example #lights. Any card opens it with the action Navigate and this address. | text |  |
+| `title` | Title. | text |  |
+| `icon` | Icon. | icon |  |
+| `mode` | Opens as. | `auto`, `sheet`, `center`, `side`, `full` | `auto` |
+| `columns` | Cards next to each other. | number | `1` |
+| `width` | Width. | number (px) |  |
+| `close_after` | Close after. Empty: stays open. | number (s) |  |
+| `cards` | Cards inside. | list of cards |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `close_outside` | A tap outside closes it. | `true` or `false` | `true` |
+
+## iridia-panel
+
+Puts any cards together on one surface: in a grid, as tabs, folded away or to swipe.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `layout` | Arranged as. Tabs are named after the title of each card. | `grid`, `tabs`, `fold`, `swipe` | `grid` |
+| `columns` | Cards next to each other. | number | `1` |
+| `cards` | Cards inside. | list of cards |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `open` | Open at first. | `true` or `false` | `false` |
+| `bare` | No background on the cards inside. For Iridia cards. | `true` or `false` | `true` |

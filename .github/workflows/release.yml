@@ -1,0 +1,79 @@
+name: Release
+
+# Version-driven releases (no tag push needed):
+# - push to main      -> release v<package.json version>, if it does not exist yet
+# - push to beta/**   -> pre-release v<version>-beta.<run number>
+on:
+  push:
+    branches: [main, "beta/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & publish release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Work out release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            TAG="v$VERSION"; PRE=""
+          else
+            TAG="v$VERSION-beta.$GITHUB_RUN_NUMBER"; PRE="--prerelease"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "pre=$PRE" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.tag.outputs.skip == 'false'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.tag.outputs.skip == 'false'
+        run: npm ci
+
+      - name: Lint, typecheck, test
+        if: steps.tag.outputs.skip == 'false'
+        run: |
+          npm run lint
+          npm run format:check
+          npm run typecheck
+          npm test
+
+      - name: Build
+        if: steps.tag.outputs.skip == 'false'
+        run: npm run build
+        env:
+          BUILD_MODE: production
+
+      - name: Publish release
+        if: steps.tag.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.tag.outputs.tag }}" dist/iridia-cards.js dist/iridia-cards.js.map \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "${{ steps.tag.outputs.tag }}" --generate-notes ${{ steps.tag.outputs.pre }}
