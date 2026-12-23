@@ -534,6 +534,7 @@ export class IridiaRooms extends IridiaCard<Config> {
       .rooms {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
+        flex: 1;
         gap: 10px;
       }
       .cell {

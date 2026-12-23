@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import { styleMap } from "lit/directives/style-map.js";
+import { styleVars } from "../elements/style-vars";
 import { brightness, color, cssSafe } from "./colors";
 import type { CardConfig, CardElement, Hass } from "./ha";
 import { lookVars, shell, type LookConfig } from "./looks";
@@ -13,6 +13,7 @@ export interface PopupConfig extends LookConfig {
   mode?: PopupMode;
   width?: number;
   columns?: number;
+  max_columns?: number;
   close_after?: number;
   close_outside?: boolean;
   cards?: CardConfig[];
@@ -56,7 +57,7 @@ export function themeVars(el?: HTMLElement): Record<string, string> {
   while (n && n !== document.documentElement) {
     if (n instanceof HTMLElement && n !== el) {
       for (const p of Array.from(n.style)) {
-        if (p.startsWith("--") && !p.startsWith("--ir-") && !(p in out))
+        if (p.startsWith("--") && !p.startsWith("--ir-") && p !== "--iridia-stretch" && !(p in out))
           out[p] = n.style.getPropertyValue(p);
       }
     }
@@ -70,12 +71,16 @@ export class IridiaLayer extends LitElement {
   static properties = {
     hass: { attribute: false },
     popup: { state: true },
+    spread: { state: true },
     windows: { state: true },
   };
 
   hass?: Hass;
   private popup?: OpenPopup;
   private windows: Win[] = [];
+  /** Columns of an open pop-up that is too long for the screen. */
+  private spread = 1;
+  private sized = new ResizeObserver(() => this.widen());
   private named = new Map<string, { config: PopupConfig; source: HTMLElement }>();
   private cards = new Map<string, CardElement>();
   private closeTimer?: ReturnType<typeof setTimeout>;
@@ -149,21 +154,46 @@ export class IridiaLayer extends LitElement {
 
   private show(config: PopupConfig, hash: string, pushed: boolean, source?: HTMLElement): void {
     this.popup = { config, hash, pushed, vars: themeVars(source) };
+    this.spread = 1;
     clearTimeout(this.closeTimer);
     if (config.close_after)
       this.closeTimer = setTimeout(() => this.close(), config.close_after * 1000);
     this.block(true);
-    void this.updateComplete.then(() =>
-      this.renderRoot.querySelector<HTMLElement>(".pop")?.focus({ preventScroll: true }),
-    );
+    void this.updateComplete.then(() => {
+      const pop = this.renderRoot.querySelector<HTMLElement>(".pop");
+      pop?.focus({ preventScroll: true });
+      this.sized.disconnect();
+      const all = pop?.querySelector("iridia-card-list")?.shadowRoot?.querySelector(".all");
+      if (all) this.sized.observe(all);
+    });
   }
 
   private hide(): void {
     this.popup = undefined;
+    this.sized.disconnect();
     clearTimeout(this.closeTimer);
     this.block(false);
     this.back?.focus({ preventScroll: true });
     this.back = undefined;
+  }
+
+  /** Puts the cards in columns when one column is taller than the screen and there is room. */
+  private widen(): void {
+    const p = this.popup;
+    const most = Math.min(4, p?.config.max_columns ?? 2);
+    if (!p || most < 2 || this.spread > 1) return;
+    const { mode = "auto", columns = 1, cards = [], width = 560 } = p.config;
+    if (!["auto", "center"].includes(mode) || columns > 1) return;
+    const full = (c: CardConfig) => {
+      const n = (c.grid_options as { columns?: number | "full" } | undefined)?.columns;
+      return n === undefined || n === "full" || n >= 12;
+    };
+    if (cards.length < 2 || !cards.every(full)) return;
+    const list = this.renderRoot.querySelector<HTMLElement>(".pop iridia-card-list");
+    if (!list || list.scrollHeight <= list.clientHeight + 4) return;
+    const fits = Math.floor((innerWidth - 28) / Math.min(width, 380));
+    const need = Math.ceil(list.scrollHeight / Math.max(list.clientHeight, 1));
+    this.spread = Math.max(1, Math.min(most, fits, need, cards.length));
   }
 
   /** Keeps keyboard and screen readers out of the page behind an open pop-up. */
@@ -243,6 +273,7 @@ export class IridiaLayer extends LitElement {
 
   /** Keeps every window reachable when the screen changes. */
   private fit = (): void => {
+    this.spread = 1;
     this.windows = this.windows.map((w) => {
       const width = Math.min(w.w, innerWidth - 16);
       return {
@@ -352,7 +383,12 @@ export class IridiaLayer extends LitElement {
   private popupView(p: OpenPopup): TemplateResult {
     const c = p.config;
     const mode = c.mode ?? "auto";
-    const vars = { ...this.surface(c, p.vars), ...(c.width ? { "--w": `${c.width}px` } : {}) };
+    const vars = {
+      ...this.surface(c, p.vars),
+      ...(c.width || this.spread > 1
+        ? { "--w": `${(c.width ?? 560) * this.spread}px`, "--spread": String(this.spread) }
+        : {}),
+    };
     return html`<div
       class="veil"
       @click=${(e: Event) => {
@@ -361,7 +397,7 @@ export class IridiaLayer extends LitElement {
     >
       <section
         class="pop panel ${mode}"
-        style=${styleMap(vars)}
+        style=${styleVars(vars)}
         role="dialog"
         aria-modal="true"
         aria-label=${c.title ?? "Pop-up"}
@@ -375,6 +411,7 @@ export class IridiaLayer extends LitElement {
           .hass=${this.hass}
           .cards=${c.cards ?? []}
           .columns=${c.columns ?? 1}
+          ?spread=${this.spread > 1}
         ></iridia-card-list>
       </section>
     </div>`;
@@ -410,7 +447,7 @@ export class IridiaLayer extends LitElement {
     return html`<section
       class="win panel"
       aria-label=${w.title ?? "Floating card"}
-      style=${styleMap({
+      style=${styleVars({
         ...vars,
         left: `${w.x}px`,
         top: `${w.y}px`,

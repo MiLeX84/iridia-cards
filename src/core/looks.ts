@@ -125,6 +125,10 @@ export const shell: CSSResult = css`
     flex-direction: column;
     gap: 12px;
     height: 100%;
+    --ir-stretch: var(--iridia-stretch, 0px);
+    min-height: var(--ir-stretch);
+    /* Home Assistant animates every property of a card, the height included. */
+    transition: none;
     padding: var(--ir-pad);
     color: var(--ir-ink);
     font-size: 15px;
@@ -151,6 +155,10 @@ export const shell: CSSResult = css`
       rgb(255 255 255 / calc(var(--ir-line) * 2)) 70%,
       rgb(16 38 46 / 0.2)
     );
+  }
+  /* Only the outer card fills the height that iridia-view gives. */
+  ha-card > * {
+    --iridia-stretch: 0px;
   }
   ha-card.flat {
     box-shadow: none;

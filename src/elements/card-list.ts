@@ -44,12 +44,14 @@ export class IridiaCardList extends LitElement {
 
   protected render(): unknown {
     const each = 12 / Math.max(1, Math.min(12, this.columns));
-    return this.made.map((el, i) => {
-      const own = (this.cards[i]?.grid_options as { columns?: number | "full" } | undefined)
-        ?.columns;
-      const span = own === "full" ? 12 : Math.min(12, own ?? each);
-      return html`<div style="--span:${span}">${el}</div>`;
-    });
+    return html`<div class="all">
+      ${this.made.map((el, i) => {
+        const own = (this.cards[i]?.grid_options as { columns?: number | "full" } | undefined)
+          ?.columns;
+        const span = own === "full" ? 12 : Math.min(12, own ?? each);
+        return html`<div class="one" style="--span:${span}">${el}</div>`;
+      })}
+    </div>`;
   }
 
   static styles = css`
@@ -61,12 +63,30 @@ export class IridiaCardList extends LitElement {
       align-content: start;
       container-type: inline-size;
     }
-    div {
+    .all {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      gap: inherit;
+      grid-auto-rows: max-content;
+    }
+    .one {
       grid-column: span var(--span);
       min-width: 0;
     }
-    div:not(:has(> :not([hidden]))) {
+    .one:not(:has(> :not([hidden]))) {
       display: none;
+    }
+    /* A long pop-up on a wide screen: columns of about the same height. */
+    :host([spread]) .all {
+      display: block;
+      columns: var(--spread, 2);
+      column-gap: var(--ir-gap, 12px);
+      margin-bottom: calc(var(--ir-gap, 12px) * -1);
+    }
+    :host([spread]) .one {
+      break-inside: avoid;
+      padding-bottom: var(--ir-gap, 12px);
     }
   `;
 }

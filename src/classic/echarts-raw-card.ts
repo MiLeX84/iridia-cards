@@ -961,6 +961,10 @@ export class EchartsRawCard extends LitElement {
       display: block;
     }
     ha-card {
+      display: flex;
+      flex-direction: column;
+      min-height: var(--iridia-stretch, 0px);
+      transition: none;
       overflow: hidden;
     }
     .header {
@@ -970,15 +974,15 @@ export class EchartsRawCard extends LitElement {
     }
 
     .wrap {
+      flex: 1 0 auto;
       position: relative;
       width: 100%;
       min-height: 120px;
     }
 
     .echarts-container {
-      width: 100%;
-      height: 100%;
-      min-height: 120px;
+      position: absolute;
+      inset: 0;
     }
 
     .loading {

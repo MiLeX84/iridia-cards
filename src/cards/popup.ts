@@ -9,6 +9,7 @@ interface Config extends BaseConfig {
   hash: string;
   mode: PopupConfig["mode"];
   columns: number;
+  max_columns: number;
   width?: number;
   close_after?: number;
   close_outside: boolean;
@@ -40,6 +41,10 @@ export class IridiaPopup extends IridiaCard<Config> {
         "auto",
       ),
       number("columns", "Cards next to each other", 1, 6, { default: 1 }),
+      number("max_columns", "Columns when too long", 1, 4, {
+        default: 2,
+        help: "A pop-up that is taller than the screen spreads over this many columns if there is room. 1 turns it off.",
+      }),
       number("width", "Width", 240, 2000, { unit: "px" }),
       number("close_after", "Close after", 0, 3600, { unit: "s", help: "Empty: stays open." }),
       flag("close_outside", "A tap outside closes it", true),

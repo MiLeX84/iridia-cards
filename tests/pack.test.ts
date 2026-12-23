@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { pack, type PackItem } from "../src/core/pack";
+
+const it1 = (span: number, height: number, wide = span): PackItem => ({
+  sizes: Array.from({ length: wide - span + 1 }, (_, i) => ({ span: span + i, height })),
+  grow: true,
+});
+const page = (columns: number) =>
+  pack(
+    [
+      it1(2, 675),
+      it1(1, 298),
+      it1(1, 253),
+      it1(2, 309),
+      it1(1, 455, 2),
+      { sizes: [{ span: 1, height: 0 }], grow: false },
+    ].map((i) => ({
+      ...i,
+      sizes: i.sizes.map((s) => ({ ...s, span: Math.min(s.span, columns) })),
+    })),
+    columns,
+    28,
+  );
+
+/** Share of the page that no section covers, gaps not counted. */
+function empty({ boxes, height }: ReturnType<typeof pack>, columns: number): number {
+  let used = 0;
+  for (let c = 0; c < columns; c++) {
+    const here = boxes.filter((b) => b.height && c >= b.col && c < b.col + b.span);
+    used += here.reduce((t, b) => t + b.fill + 28, -28);
+  }
+  return 1 - used / (height * columns);
+}
+
+describe("filled layout", () => {
+  it.each([2, 3, 4, 5, 6])("leaves no holes with %i columns", (n) => {
+    const p = page(n);
+    expect(empty(p, n)).toBeLessThan(0.01);
+    for (const a of p.boxes)
+      for (const b of p.boxes)
+        if (a !== b && a.height && b.height) {
+          const apart =
+            a.col + a.span <= b.col ||
+            b.col + b.span <= a.col ||
+            a.y + a.fill <= b.y + 0.5 ||
+            b.y + b.fill <= a.y + 0.5;
+          expect(apart).toBe(true);
+        }
+  });
+  it("starts with the first section on the left", () => {
+    for (const n of [3, 4, 5, 6]) expect(page(n).boxes[0].col).toBe(0);
+  });
+  it("lets a section get wider only where it helps", () => {
+    expect(page(4).boxes[4].span).toBe(2);
+    expect(page(3).boxes[4].span).toBe(1);
+    expect(page(6).height).toBe(675);
+  });
+  it("keeps the natural height of cards that cannot grow", () => {
+    const p = pack(
+      [
+        { ...it1(1, 100), grow: false },
+        { ...it1(1, 300), grow: false },
+      ],
+      2,
+      10,
+    );
+    expect(p.boxes.map((b) => b.fill)).toEqual([100, 300]);
+  });
+  it("still places very many sections", () => {
+    const p = pack(
+      Array.from({ length: 40 }, () => it1(1, 100)),
+      4,
+      10,
+    );
+    expect(p.height).toBe(1090);
+  });
+});

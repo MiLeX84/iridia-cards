@@ -527,6 +527,7 @@ Cards that open over the page. Shows on the dashboard only while you edit it.
 | `icon` | Icon. | icon |  |
 | `mode` | Opens as. | `auto`, `sheet`, `center`, `side`, `full` | `auto` |
 | `columns` | Cards next to each other. | number | `1` |
+| `max_columns` | Columns when too long. A pop-up that is taller than the screen spreads over this many columns if there is room. 1 turns it off. | number | `2` |
 | `width` | Width. | number (px) |  |
 | `close_after` | Close after. Empty: stays open. | number (s) |  |
 | `cards` | Cards inside. | list of cards |  |

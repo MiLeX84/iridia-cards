@@ -411,8 +411,12 @@ title: Home
 scene: dusk # dusk, night, day, forest, ember, ocean, slate, or any CSS background
 max_columns: 4
 column_min_width: 340
+max_width: 2400 # optional, the page is at most 1840 pixels wide without it
+fill: true # optional, see below
 sections: []
 ```
+
+With `fill: true` the view tries every way to place the sections and keeps the one with the shortest page and the fewest holes. Sections with one Iridia card grow a little so that all columns end at the same height. A section with `max_column_span` may become wider than its `column_span` when that fits better.
 
 ## Charts and other cards
 

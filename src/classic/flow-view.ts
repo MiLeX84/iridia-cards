@@ -1,6 +1,7 @@
 import { LitElement, css, html } from "lit";
 import type { HomeAssistant } from "./ha-types";
 import { flowColumns, flowLayout } from "./card/aurora-core";
+import { pack } from "../core/pack";
 
 /**
  * live-flow-view: a dashboard view for the same `sections:` config as the native
@@ -17,13 +18,20 @@ import { flowColumns, flowLayout } from "./card/aurora-core";
 export const FLOW_VIEW_TAG = "live-flow-view";
 
 type SectionEl = HTMLElement & {
-  config?: { column_span?: number; min_grid_span?: number };
+  config?: {
+    column_span?: number;
+    max_column_span?: number;
+    min_grid_span?: number;
+    cards?: { type?: string }[];
+  };
   hidden: boolean;
 };
 interface FlowViewConfig {
   max_columns?: number;
   column_min_width?: number;
   gap?: number;
+  max_width?: number;
+  fill?: boolean;
   [key: string]: unknown;
 }
 interface LovelaceLike {
@@ -103,6 +111,7 @@ export class LiveFlowView extends LitElement {
   private _place(): void {
     const flow = this.renderRoot.querySelector<HTMLElement>(".flow");
     if (!flow) return;
+    flow.style.maxWidth = this._config.max_width ? `${this._config.max_width}px` : "";
     const width = flow.clientWidth;
     if (!width) return;
     const gap = this._config.gap ?? (width < 700 ? 20 : 28);
@@ -116,14 +125,43 @@ export class LiveFlowView extends LitElement {
     const spans = this.sections.map((s) => Math.min(s.config?.column_span ?? 1, columns));
     const colW = (width - gap * (columns - 1)) / columns;
     // Widths first: heights depend on them.
-    els.forEach((el, i) => {
-      el.style.width = `${colW * spans[i] + gap * (spans[i] - 1)}px`;
+    const size = (el: HTMLElement, i: number, span: number) => {
+      el.style.width = `${colW * span + gap * (span - 1)}px`;
       // HA's grid section sizes its columns from this (12 per section column).
       el.style.setProperty(
         "--column-span",
-        String(Math.max(spans[i], this.sections[i]?.config?.min_grid_span ?? 1)),
+        String(Math.max(span, this.sections[i]?.config?.min_grid_span ?? 1)),
       );
+    };
+    els.forEach((el, i) => {
+      el.style.removeProperty("--iridia-stretch");
+      size(el, i, spans[i]);
     });
+    if (this._config.fill && columns > 1) {
+      const natural = els.map((el, i) => (this.sections[i]?.hidden ? 0 : el.offsetHeight));
+      const items = els.map((el, i) => {
+        const c = this.sections[i]?.config;
+        const sizes = [{ span: spans[i], height: natural[i] }];
+        const wide = Math.min(c?.max_column_span ?? 1, columns);
+        for (let span = spans[i] + 1; natural[i] && span <= wide; span++) {
+          size(el, i, span);
+          sizes.push({ span, height: el.offsetHeight });
+        }
+        // Only a card that knows how to fill its height.
+        const one = c?.cards?.length === 1 && !!c.cards[0].type?.startsWith("custom:iridia-");
+        return { sizes, grow: one };
+      });
+      const { boxes, height } = pack(items, columns, gap);
+      els.forEach((el, i) => {
+        const b = boxes[i];
+        size(el, i, b.height ? b.span : spans[i]);
+        el.style.left = `${b.col * (colW + gap)}px`;
+        el.style.top = `${b.y}px`;
+        if (b.fill > b.height + 1) el.style.setProperty("--iridia-stretch", `${b.fill}px`);
+      });
+      flow.style.height = `${height}px`;
+      return;
+    }
     const items = els.map((el, i) => ({
       height: this.sections[i]?.hidden ? 0 : el.offsetHeight,
       span: spans[i],

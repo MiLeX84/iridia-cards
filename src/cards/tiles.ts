@@ -515,6 +515,7 @@ export class IridiaTiles extends IridiaCard<Config> {
       .tiles {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+        flex: 1;
         gap: 10px;
       }
       .t {

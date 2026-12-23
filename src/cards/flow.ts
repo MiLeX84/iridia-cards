@@ -366,9 +366,11 @@ export class IridiaFlow extends IridiaCard<Config> {
     shell,
     css`
       .crop {
-        --k: calc(min(100cqw, 400px) / 400);
+        /* 400 wide, or larger when the card has to fill more height. */
+        --wide: max(400px, (var(--ir-stretch) - 170px) * 400 / var(--h));
+        --k: calc(min(100cqw - 2 * var(--ir-pad), var(--wide)) / 400);
         position: relative;
-        width: min(100%, 400px);
+        width: calc(var(--k) * 400);
         margin: auto;
         height: calc(var(--h) * var(--k));
         overflow: hidden;
@@ -430,20 +432,21 @@ export class IridiaFlow extends IridiaCard<Config> {
       }
       .node ha-icon {
         color: var(--c);
+        --mdc-icon-size: max(21px, 21 * var(--k));
       }
       .node b {
-        font-size: clamp(12px, 3.6cqw, 14.5px);
+        font-size: max(12px, 14.5 * var(--k));
         font-weight: 600;
         white-space: nowrap;
       }
       .node small {
-        font-size: 12px;
+        font-size: max(12px, 11.5 * var(--k));
         color: var(--ir-soft);
       }
       .cap {
         position: absolute;
         translate: -50% 0;
-        font-size: 13px;
+        font-size: max(13px, 12 * var(--k));
       }
       .cap.solar {
         translate: 0 -50%;
