@@ -429,7 +429,7 @@ export class IridiaRooms extends IridiaCard<Config> {
     return html`<div class="cell">
       <button
         class="tile room ${c.lights && on.length ? "lit" : ""}"
-        style=${`padding-bottom:${13 + 53 * (Number(button) + Number(scenes.length > 0))}px`}
+        style=${`padding-bottom:${13 + 53 * (Number(button) + scenes.length)}px`}
         ?disabled=${!canTap(item)}
         ${this.press(item)}
       >
@@ -460,12 +460,11 @@ export class IridiaRooms extends IridiaCard<Config> {
               ${scenes.map((id) => {
                 const name = shortName(this.hass, id, f.name);
                 return html`<button
-                  title=${name}
                   aria-label=${`${f.name}: ${name}`}
                   @click=${() => this.runScene(id)}
                 >
                   <ha-icon .icon=${this.ran === id ? "mdi:check" : iconOf(this.hass, id)}></ha-icon>
-                  ${scenes.length === 1 ? html`<span class="one">${name}</span>` : nothing}
+                  <span class="one">${name}</span>
                 </button>`;
               })}
             </div>`
@@ -579,14 +578,13 @@ export class IridiaRooms extends IridiaCard<Config> {
       .scenes {
         position: absolute;
         inset: auto 10px 10px;
-        display: flex;
-        gap: 6px;
+        display: grid;
+        gap: 9px;
       }
       .scenes.up {
-        bottom: 62px;
+        bottom: 63px;
       }
       .scenes button {
-        flex: 1;
         display: flex;
         align-items: center;
         justify-content: center;
