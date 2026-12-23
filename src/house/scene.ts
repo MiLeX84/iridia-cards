@@ -174,9 +174,7 @@ export class HouseScene {
   private cloud = 0;
   private size = new Vector2(1, 1);
   private turn = 0;
-  private tilt = 0;
   private turnGoal = 0;
-  private tiltGoal = 0;
   private raf = 0;
   private last = 0;
   private time = 0;
@@ -1088,16 +1086,14 @@ export class HouseScene {
   }
 
   /** Turns the house: in radians, added to where it stands. */
-  drag(dx: number, dy: number): void {
+  drag(dx: number): void {
     this.turnGoal += dx;
-    this.tiltGoal = Math.max(-0.12, Math.min(0.5, this.tiltGoal + dy));
     this.draw();
   }
 
   /** Back to the first view. */
   reset(): void {
     this.turnGoal = Math.round(this.turnGoal / (2 * Math.PI)) * 2 * Math.PI;
-    this.tiltGoal = 0;
     this.draw();
   }
 
@@ -1137,7 +1133,7 @@ export class HouseScene {
   private busy(): boolean {
     const l = this.live!;
     return (
-      Math.abs(this.turnGoal - this.turn) + Math.abs(this.tiltGoal - this.tilt) > 0.001 ||
+      Math.abs(this.turnGoal - this.turn) > 0.001 ||
       l.sky === "rain" ||
       l.sky === "snow" ||
       l.heatPump ||
@@ -1153,7 +1149,6 @@ export class HouseScene {
     const ease = (k: number) => (dt ? 1 - Math.exp(-dt * k) : 1);
     const k = this.o.animate ? ease(7) : 1;
     this.turn += (this.turnGoal - this.turn) * k;
-    this.tilt += (this.tiltGoal - this.tilt) * k;
     const slow = this.o.animate ? ease(2.5) : 1;
     this.night += ((l.night ? 1 : 0) - this.night) * (dt ? slow : 0);
     this.cloud += ((l.sky === "clear" ? 0 : 1) - this.cloud) * (dt ? slow : 0);
@@ -1210,8 +1205,7 @@ export class HouseScene {
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
     return (
-      Math.abs(this.turnGoal - this.turn) + Math.abs(this.tiltGoal - this.tilt) > 0.001 ||
-      Math.abs((l.night ? 1 : 0) - this.night) > 0.01
+      Math.abs(this.turnGoal - this.turn) > 0.001 || Math.abs((l.night ? 1 : 0) - this.night) > 0.01
     );
   }
 
@@ -1245,7 +1239,7 @@ export class HouseScene {
   }
 
   private aim(): void {
-    const key = `${this.turn.toFixed(4)} ${this.tilt.toFixed(4)} ${this.size.x} ${this.size.y}`;
+    const key = `${this.turn.toFixed(4)} ${this.size.x} ${this.size.y}`;
     if (key === this.seen) return;
     this.seen = key;
     this.renderer.getDrawingBufferSize(this.buffer);
@@ -1259,12 +1253,14 @@ export class HouseScene {
     const az = start + this.turn;
     const target = new Vector3(0, house.ridge * 0.4, 0);
     const wide = this.size.x >= 760;
-    // Room for the title and the values, as shares of the picture from its middle
-    const room = { x: wide ? 0.7 : 0.8, top: wide ? 0.55 : 0.6, low: wide ? -0.8 : -0.86 };
+    // The house gets the whole height. On a wide card the values stand at its sides.
+    const room = wide
+      ? { x: Math.max(0.4, 1 - 370 / this.size.x), top: 0.87, low: -0.88 }
+      : { x: 0.94, top: 0.55, low: -0.9 };
     const p = new Vector3();
     const dir = new Vector3();
-    const place = (a: number, tilt: number, dist: number) => {
-      const el = 0.2 + tilt;
+    const el = 0.2;
+    const place = (a: number, dist: number) => {
       dir.set(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el));
       cam.position.copy(target).addScaledVector(dir, dist);
       cam.lookAt(target);
@@ -1279,7 +1275,7 @@ export class HouseScene {
         let low = 9;
         let top = -9;
         for (let n = 0; n < 24; n++) {
-          place((n * Math.PI) / 12, 0, this.dist);
+          place((n * Math.PI) / 12, this.dist);
           for (const f of this.fitTo) {
             p.copy(f).project(cam);
             x = Math.max(x, Math.abs(p.x));
@@ -1296,7 +1292,7 @@ export class HouseScene {
     const e = cam.projectionMatrix.elements;
     e[9] -= (room.top + room.low) / 2 - (low + top) / 2;
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-    place(az, this.tilt, this.dist);
+    place(az, this.dist);
 
     const far = p.copy(dir).setY(0).normalize().multiplyScalar(-1e4).setY(0).project(cam);
     for (const m of this.shaders)

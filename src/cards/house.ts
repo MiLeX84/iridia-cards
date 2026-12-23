@@ -271,7 +271,7 @@ export class IridiaHouse extends IridiaCard<Config> {
   private inView = false;
   private late?: ReturnType<typeof setTimeout>;
   private rest?: ReturnType<typeof setTimeout>;
-  private grip?: { x: number; y: number };
+  private grip?: { x: number };
 
   protected configured(): void {
     const c = this.config;
@@ -597,17 +597,15 @@ export class IridiaHouse extends IridiaCard<Config> {
 
   private down = (e: PointerEvent): void => {
     if (!this.config.drag || !this.scene || e.button) return;
-    this.grip = { x: e.clientX, y: e.clientY };
+    this.grip = { x: e.clientX };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     clearTimeout(this.rest);
   };
 
   private move = (e: PointerEvent): void => {
     if (!this.grip) return;
-    // On a touch screen up and down scrolls the page.
-    const dy = e.pointerType === "touch" ? 0 : e.clientY - this.grip.y;
-    this.scene?.drag((this.grip.x - e.clientX) * 0.007, dy * 0.004);
-    this.grip = { x: e.clientX, y: e.clientY };
+    this.scene?.drag((this.grip.x - e.clientX) * 0.007);
+    this.grip = { x: e.clientX };
   };
 
   private up = (): void => {
@@ -655,17 +653,12 @@ export class IridiaHouse extends IridiaCard<Config> {
       const left = pill.left - box.left;
       const right = left + pill.width;
       const y = pill.top - box.top;
-      if (spot === "grid") {
+      if (spot !== "home" && spot !== "battery") {
         // From the side of the value, level and then up or down
         const from = at.x < left ? left : right;
         const mid = y + pill.height / 2;
         const x = (from + at.x) / 2;
         line.setAttribute("d", `M${from} ${mid}C${x} ${mid} ${x} ${at.y} ${at.x} ${at.y}`);
-      } else if (y < box.height / 2) {
-        const x = Math.max(left + 18, Math.min(right - 18, at.x));
-        // Only straight down: a slanted line would cross the house.
-        if (Math.abs(at.x - x) > 90) line.classList.add("off");
-        line.setAttribute("d", `M${x} ${y + pill.height}L${x} ${at.y}`);
       } else if (at.x > left + 14 && at.x < right - 14)
         line.setAttribute("d", `M${at.x} ${y}L${at.x} ${at.y}`);
       else {
@@ -706,7 +699,10 @@ export class IridiaHouse extends IridiaCard<Config> {
     const at = (...spots: Spot[]) =>
       spots.flatMap((s) => labels.filter((l) => l.spot === s)).map((l) => this.label(l, true));
     return html`<svg class="links" aria-hidden="true">
-        ${labels.map((l) => svg`<path data-spot=${l.spot} style="--c:${l.color}"></path>`)}
+        ${labels
+          // The car's line would cross the one of the grid; its colour says enough.
+          .filter((l) => l.spot !== "car")
+          .map((l) => svg`<path data-spot=${l.spot} style="--c:${l.color}"></path>`)}
       </svg>
       <div class="around top">${at("solar", "car")}</div>
       <div class="around side">${at("grid")}</div>
@@ -780,7 +776,12 @@ export class IridiaHouse extends IridiaCard<Config> {
         flex: 1 0 auto;
         overflow: hidden;
         margin: calc(var(--ir-pad) * -1) calc(var(--ir-pad) * -1) 0;
-        min-height: var(--h, clamp(270px, 43cqw, 430px));
+        min-height: var(--h, clamp(210px, 54cqw, 340px));
+      }
+      @container (min-width: 760px) {
+        .stage {
+          min-height: var(--h, clamp(260px, 30cqw, 340px));
+        }
       }
       .head + .body .stage {
         margin-top: calc(var(--ir-pad) * -1 - 12px - 34px);
@@ -832,18 +833,22 @@ export class IridiaHouse extends IridiaCard<Config> {
         display: flex;
         gap: 10px;
       }
+      .top,
+      .low {
+        inset-inline: max(var(--ir-pad), 50% - 560px);
+        justify-content: space-between;
+      }
+      /* Below the title and the weather */
       .top {
-        inset: 14px var(--ir-pad) auto;
-        justify-content: center;
+        top: 58px;
       }
       .side {
         top: 50%;
-        right: var(--ir-pad);
-        translate: 0 -50%;
+        right: max(var(--ir-pad), 50% - 560px);
+        translate: 0 calc(-50% + 14px);
       }
       .low {
-        inset: auto max(var(--ir-pad), 50% - 400px) var(--ir-pad);
-        justify-content: space-between;
+        bottom: var(--ir-pad);
       }
       .around .pill-box {
         pointer-events: auto;
