@@ -5,6 +5,11 @@
   "type": "module",
   "description": "One set of glass cards for Home Assistant: graphs, sliders, rooms, energy flow, pop-ups and pop-outs.",
   "license": "MIT",
+  "author": "MiLeX84 (https://github.com/MiLeX84)",
+  "contributors": [
+    "MiLeX84 (https://github.com/MiLeX84)",
+    "Claude (https://claude.com/claude-code)"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/MiLeX84/iridia-cards.git"

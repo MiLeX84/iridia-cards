@@ -418,6 +418,8 @@ A card is one file in `src/cards` with its options as a list. The form, the chec
 
 ## Credits and licence
 
+Made by [MiLeX84](https://github.com/MiLeX84), who runs the project, and [Claude](https://claude.com/claude-code) by Anthropic, who writes the code with them.
+
 Iridia started as a fork of [ECharts Raw Card](https://github.com/rsr5/lovelace-echarts-raw-card) by Robin Ridler. The chart card is still built on that work. Charts are drawn by [Apache ECharts](https://echarts.apache.org).
 
 [MIT licence](LICENSE). Licences of the included projects: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
