@@ -743,6 +743,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       .stage:not(:has(+ .row)) {
         margin-bottom: calc(var(--ir-pad) * -1);
       }
+      .head + .body .stage.none,
       .stage.none {
         min-height: 60px;
         margin: 0;
