@@ -105,6 +105,18 @@ describe("rooms", () => {
       "custom:iridia-graph",
     ]);
   });
+  it("adds one button to turn off all lights when there is more than one", () => {
+    const lights = ["light.a", "light.b"];
+    const [first] = roomPopup(fillRoom(h, { area: "den", lights })).cards!;
+    expect(first.type).toBe("custom:iridia-buttons");
+    expect(first.buttons).toMatchObject([
+      { name: "All on" },
+      {
+        name: "All off",
+        tap_action: { perform_action: "homeassistant.turn_off", target: { entity_id: lights } },
+      },
+    ]);
+  });
 });
 
 describe("rules, colours and values", () => {

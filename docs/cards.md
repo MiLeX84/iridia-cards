@@ -116,6 +116,7 @@ Flat, upright or round sliders for lights, blinds, fans, volume, heating and num
 | `names` | Names. | `true` or `false` | `true` |
 | `values` | Values. | `true` or `false` | `true` |
 | `icons` | Icons. | `true` or `false` | `true` |
+| `switch_button` | On/off button. For blinds: open or close. For players: mute. | `true` or `false` | `true` |
 | `light_color` | Colour of the light. Fills a light's slider in its own colour. | `true` or `false` | `true` |
 | `glow` | Glow. | `true` or `false` | `true` |
 | `ticks` | Tick marks. | `true` or `false` | `true` |
@@ -237,7 +238,7 @@ A tile per room, filled in from your areas. A tap opens the room as a pop-up.
 | `temperature` | Temperature. | `true` or `false` | `true` |
 | `humidity` | Humidity. | `true` or `false` | `true` |
 | `lights` | Lights that are on. | `true` or `false` | `true` |
-| `light_button` | Light button. Switches all lights of the room. | `true` or `false` | `true` |
+| `light_button` | Light button. Turns the lights of the room off, or all on. | `true` or `false` | `true` |
 | `alerts` | Open windows and leaks. | `true` or `false` | `true` |
 | `color_by_comfort` | Colour by comfort. Blue when cold, orange when warm or humid. | `true` or `false` | `true` |
 | `room_popup` | Pop-up for each room. Lights, blinds, heating and a graph of the room. | `true` or `false` | `true` |

@@ -53,6 +53,7 @@ interface Config extends BaseConfig {
   names: boolean;
   values: boolean;
   icons: boolean;
+  switch_button: boolean;
   light_color: boolean;
   live: boolean;
   glow: boolean;
@@ -113,6 +114,7 @@ export class IridiaSlider extends IridiaCard<Config> {
       flag("names", "Names", true),
       flag("values", "Values", true),
       flag("icons", "Icons", true),
+      flag("switch_button", "On/off button", true, "For blinds: open or close. For players: mute."),
       flag("light_color", "Colour of the light", true, "Fills a light's slider in its own colour."),
       { ...flag("glow", "Glow", true), when: (c) => c.layout === "dial" },
       { ...flag("ticks", "Tick marks", true), when: (c) => c.layout === "dial" },
@@ -271,19 +273,44 @@ export class IridiaSlider extends IridiaCard<Config> {
     );
   }
 
+  /** The icon of the on/off button. None for a second slider of the same light, or if there is nothing to switch. */
+  private switchIcon(i: Item, c: Control): string | undefined {
+    const second = i.control && !["auto", "brightness"].includes(i.control);
+    if (!this.config.switch_button || !c.toggle || second) return undefined;
+    switch (domainOf(i.entity)) {
+      case "cover":
+      case "valve":
+        return c.on ? "mdi:arrow-collapse-down" : "mdi:arrow-expand-up";
+      case "media_player":
+        return c.on ? "mdi:volume-high" : "mdi:volume-off";
+      default:
+        return "mdi:power";
+    }
+  }
+
+  private switchLabel(i: Item): string {
+    const what = { cover: "open or close", valve: "open or close", media_player: "mute" };
+    const word = what[domainOf(i.entity) as keyof typeof what] ?? "on or off";
+    return `${i.name ?? nameOf(this.hass, i.entity)}: ${word}`;
+  }
+
   private bar(i: Item) {
     const c = this.control(i);
     if (!c) return this.missing(i);
-    const own = i.icon || c.toggle;
-    if (!own || !this.config.icons) return this.range(i, c, false);
-    const item = tappable(i, c.toggle ? { action: "toggle" } : undefined);
+    const sw = this.switchIcon(i, c);
+    if (!sw) return this.range(i, c, false);
     return html`<div class="bar">
       ${this.range(i, c, false)}
       <button
-        class="sw"
-        aria-label=${`${i.name ?? nameOf(this.hass, i.entity)}: on or off`}
-        ${this.press(item)}
-      ></button>
+        class="sw ${c.on ? "on" : ""}"
+        style="--c:${this.fill(i)}"
+        aria-label=${this.switchLabel(i)}
+        aria-pressed=${c.on}
+        ?disabled=${!c.available}
+        ${this.press(tappable(i, { action: "toggle" }))}
+      >
+        <ha-icon .icon=${sw}></ha-icon>
+      </button>
     </div>`;
   }
 
@@ -291,10 +318,21 @@ export class IridiaSlider extends IridiaCard<Config> {
     const c = this.control(i);
     if (!c) return this.missing(i);
     const { names, values, icons } = this.config;
+    const sw = this.switchIcon(i, c);
     return html`<div class="col">
       ${this.range(i, c, true)}
-      <button class="lab" ${this.press(tappable(i, c.toggle ? { action: "toggle" } : undefined))}>
-        ${icons ? html`<ha-icon .icon=${this.icon(i)}></ha-icon>` : nothing}
+      <button
+        class="lab"
+        style="--c:${this.fill(i)}"
+        ${this.press(tappable(i, c.toggle ? { action: "toggle" } : undefined))}
+      >
+        ${
+          sw
+            ? html`<span class="sw ${c.on ? "on" : ""}"><ha-icon .icon=${sw}></ha-icon></span>`
+            : icons
+              ? html`<ha-icon .icon=${this.icon(i)}></ha-icon>`
+              : nothing
+        }
         ${values ? html`<b class="num">${controlText(this.hass, c)}</b>` : nothing}
         ${names ? html`<span class="one">${i.name ?? nameOf(this.hass, i.entity)}</span>` : nothing}
       </button>
@@ -406,13 +444,35 @@ export class IridiaSlider extends IridiaCard<Config> {
         gap: 18px;
       }
       .bar {
-        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
       }
       .sw {
-        position: absolute;
-        inset: 0 auto 0 0;
-        width: 50px;
+        display: grid;
+        place-items: center;
+        width: 54px;
+        min-height: 44px;
         border-radius: var(--ir-inner);
+        background: var(--ir-track);
+        color: var(--ir-ink);
+        transition: background 0.2s;
+      }
+      .sw.on {
+        background: var(--c);
+        color: #1d1408;
+      }
+      .sw:disabled {
+        opacity: 0.5;
+      }
+      .lab .sw {
+        width: 48px;
+        height: 48px;
+        margin-bottom: 4px;
+        border-radius: 50%;
+      }
+      .lab .sw ha-icon {
+        color: inherit;
       }
       .in {
         display: flex;

@@ -308,6 +308,10 @@ export class IridiaRings extends IridiaCard<Config> {
       .gauge > .one {
         max-width: 100%;
       }
+      .bars,
+      .bars button {
+        grid-template-columns: minmax(0, 1fr);
+      }
       .bars {
         display: grid;
         gap: 14px;

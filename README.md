@@ -135,7 +135,7 @@ entities:
     name: Colour
 ```
 
-A value is sent when you let go. Set `live: true` to send it while you drag.
+The round button turns the light or fan on or off, opens or closes a blind, or mutes a player. Hide it with `switch_button: false`. A value is sent when you let go. Set `live: true` to send it while you drag.
 
 ### iridia-tiles
 
@@ -183,7 +183,7 @@ type: custom:iridia-rooms
 title: Rooms
 ```
 
-That is all it needs. Without `rooms`, it shows every area that has a temperature or a light. A tap opens the room, with its lights, blinds, heating and a graph. To choose the rooms yourself:
+That is all it needs. Without `rooms`, it shows every area that has a temperature or a light. The button on a tile turns that room's lights off, or all on. A tap anywhere else opens the room, with its lights, blinds, heating and a graph. To choose the rooms yourself:
 
 ```yaml
 type: custom:iridia-rooms

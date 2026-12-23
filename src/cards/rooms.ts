@@ -134,6 +134,21 @@ export function roomPopup(f: Filled): PopupConfig {
   );
   const flat = { look: "none" };
   const cards: CardConfig[] = [];
+  if (lights.length > 1)
+    cards.push({
+      type: "custom:iridia-buttons",
+      columns: 2,
+      buttons: (["on", "off"] as const).map((to) => ({
+        name: `All ${to}`,
+        icon: to === "on" ? "mdi:lightbulb-group" : "mdi:lightbulb-group-off",
+        tap_action: {
+          action: "perform-action",
+          perform_action: `homeassistant.turn_${to}`,
+          target: { entity_id: lights },
+        },
+      })),
+      ...flat,
+    });
   if (lights.length)
     cards.push({
       type: "custom:iridia-slider",
@@ -166,7 +181,7 @@ export class IridiaRooms extends IridiaCard<Config> {
       flag("temperature", "Temperature", true),
       flag("humidity", "Humidity", true),
       flag("lights", "Lights that are on", true),
-      flag("light_button", "Light button", true, "Switches all lights of the room."),
+      flag("light_button", "Light button", true, "Turns the lights of the room off, or all on."),
       flag("alerts", "Open windows and leaks", true),
       flag(
         "color_by_comfort",
@@ -255,20 +270,21 @@ export class IridiaRooms extends IridiaCard<Config> {
       ),
       filled: f,
     };
+    const button = c.light_button && f.lights.length > 0;
     const parts = [
       c.humidity && h !== undefined
         ? html`<span class=${humid ? "humid" : ""}
             >${formatNumber(this.hass, h, 0)}%${humid ? " humid" : ""}</span
           >`
         : nothing,
-      c.lights && on.length
+      c.lights && on.length && !button
         ? html`<span>${on.length === 1 ? "1 light on" : `${on.length} lights on`}</span>`
         : nothing,
     ];
     const reachable = f.lights.some((id) => !isUnavailable(this.hass?.states[id]));
     return html`<div class="cell">
       <button
-        class="tile room ${c.lights && on.length ? "lit" : ""}"
+        class="tile room ${c.lights && on.length ? "lit" : ""} ${button ? "with" : ""}"
         ?disabled=${!canTap(item)}
         ${this.press(item)}
       >
@@ -289,15 +305,16 @@ export class IridiaRooms extends IridiaCard<Config> {
         )}
       </button>
       ${
-        c.light_button && f.lights.length
+        button
           ? html`<button
-              class="icon bulb ${on.length ? "on" : ""}"
-              aria-label=${`${f.name}: lights ${on.length ? "off" : "on"}`}
+              class="bulb ${on.length ? "on" : ""}"
+              aria-label=${`${f.name}: turn lights ${on.length ? "off" : "on"}`}
               aria-pressed=${!!on.length}
               ?disabled=${!reachable}
               @click=${() => this.switchLights(f, on)}
             >
               <ha-icon .icon=${on.length ? "mdi:lightbulb" : "mdi:lightbulb-outline"}></ha-icon>
+              ${on.length ? `${on.length} on` : "Off"}
             </button>`
           : nothing
       }
@@ -355,7 +372,6 @@ export class IridiaRooms extends IridiaCard<Config> {
         align-items: center;
         gap: 7px;
         font-weight: 600;
-        padding-inline-end: 30px;
       }
       .n ha-icon {
         color: var(--ir-soft);
@@ -384,14 +400,28 @@ export class IridiaRooms extends IridiaCard<Config> {
       .alert {
         font-size: 14px;
       }
+      .room.with {
+        padding-bottom: 66px;
+      }
       .bulb {
         position: absolute;
-        inset: 3px 3px auto auto;
-        width: 44px;
+        inset: auto 10px 10px;
         height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        border-radius: 14px;
+        background: var(--ir-track);
+        font-weight: 600;
+        --mdc-icon-size: 20px;
       }
       .bulb.on {
-        color: var(--ir-accent-text);
+        background: var(--ir-accent);
+        color: #1d1408;
+      }
+      .bulb:disabled {
+        opacity: 0.5;
       }
     `,
   ];
