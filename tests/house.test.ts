@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import { isRunning } from "../src/cards/house";
+import {
+  buildHouse,
+  carIsHere,
+  layPanels,
+  skyOf,
+  wallLength,
+  VIEWS,
+  type Has,
+  type HouseConfig,
+  type View,
+} from "../src/house/model";
+import { fakeHass } from "./hass";
+
+const size: HouseConfig = { length: 11, depth: 7.5, wall_height: 2.6, roof_pitch: 38 };
+const none: Has = { solar: false, grid: false, battery: false, car: false, heatPump: false };
+const all: Has = { solar: true, grid: true, battery: true, car: true, heatPump: true };
+
+describe("the house from its measurements", () => {
+  it("gets windows, one front door and panels when none are described", () => {
+    const h = buildHouse(size, all, "front_right");
+    expect(h.openings.filter((o) => o.kind === "door")).toHaveLength(1);
+    expect(new Set(h.openings.map((o) => o.wall)).size).toBe(4);
+    expect(h.panels).toHaveLength(2);
+    expect(h.panels.every((p) => p.side === "front")).toBe(true);
+    expect(h.ridge).toBeCloseTo(2.6 + 3.75 * Math.tan((38 * Math.PI) / 180));
+  });
+  it("shows only things there are sensors for", () => {
+    expect(buildHouse(size, none, "front_right").things).toEqual([]);
+    expect(buildHouse(size, none, "front_right").panels).toEqual([]);
+    const kinds = buildHouse(size, { ...none, car: true }, "front_right").things.map((t) => t.kind);
+    expect(kinds).toEqual(["charger", "car"]);
+  });
+  it("keeps every window inside its wall, for any size and floor", () => {
+    for (const wall_height of [2.2, 2.6, 5.2, 7.8])
+      for (const length of [4, 11, 30]) {
+        const h = buildHouse({ ...size, length, wall_height }, all, "back_left");
+        for (const o of h.openings) {
+          expect(o.at - o.width / 2).toBeGreaterThanOrEqual(0);
+          expect(o.at + o.width / 2).toBeLessThanOrEqual(wallLength(h, o.wall) + 1e-9);
+          expect(o.sill + o.height).toBeLessThanOrEqual(wall_height + 1e-9);
+        }
+      }
+  });
+  it("puts what is described before what is usual, on the gable in view", () => {
+    for (const view of Object.keys(VIEWS) as View[]) {
+      const h = buildHouse(
+        { ...size, equipment: [{ kind: "battery", wall: "front", at: 1 }] },
+        all,
+        view,
+      );
+      expect(h.things.filter((t) => t.kind === "battery")).toEqual([
+        { kind: "battery", wall: "front", at: 1, away: 0 },
+      ]);
+      const gable = view.endsWith("right") ? "right" : "left";
+      expect(h.things.find((t) => t.kind === "charger")!.wall).toBe(gable);
+    }
+  });
+  it("survives numbers that make no sense", () => {
+    const h = buildHouse(
+      {
+        length: -5,
+        depth: 1e9,
+        wall_height: NaN,
+        roof_pitch: 200,
+        openings: [{ width: 99, at: -4 }],
+      },
+      all,
+      "front_left",
+    );
+    expect([h.length, h.depth, h.wall]).toEqual([4, 25, 2.6]);
+    expect(Object.values(h.openings[0]).every((v) => typeof v !== "number" || v >= 0)).toBe(true);
+  });
+});
+
+describe("solar panels", () => {
+  const rows = [
+    { side: "back" as const, count: 12, lying: false },
+    { side: "back" as const, count: 12, lying: false },
+    { side: "back" as const, count: 7, lying: true },
+  ];
+  it("shrink until all rows fit on the roof, without overlap", () => {
+    const p = layPanels(rows, 12, 4.4);
+    expect(p).toHaveLength(31);
+    for (const a of p) {
+      expect(a.x).toBeGreaterThan(0);
+      expect(a.x + a.w).toBeLessThan(12);
+      expect(a.y).toBeGreaterThan(0);
+      expect(a.y + a.h).toBeLessThan(4.4);
+    }
+    expect(p[1].x).toBeGreaterThan(p[0].x + p[0].w);
+    expect(p[12].y).toBeGreaterThan(p[0].y + p[0].h);
+    expect(p[30].w).toBeGreaterThan(p[30].h);
+  });
+  it("keep their real size on a large roof, and may be missing", () => {
+    expect(layPanels(rows.slice(0, 1), 40, 9)[0]).toMatchObject({ w: 1.13, h: 1.72 });
+    expect(layPanels([], 10, 4)).toEqual([]);
+  });
+});
+
+describe("what the sensors say", () => {
+  it("knows when the car is there", () => {
+    for (const s of ["on", "home", "EV Connected", "Charging", "Charged", undefined])
+      expect(carIsHere(s), String(s)).toBe(true);
+    for (const s of ["off", "not_home", "EV Disconnected", "Unplugged", "unavailable"])
+      expect(carIsHere(s), s).toBe(false);
+  });
+  it("reads the sky", () => {
+    expect(
+      ["sunny", "rainy", "lightning-rainy", "snowy-rainy", "cloudy", undefined].map(skyOf),
+    ).toEqual(["clear", "rain", "rain", "snow", "cloudy", "clear"]);
+  });
+  it("knows whether the heat pump runs", () => {
+    const h = fakeHass({
+      "sensor.p": ["800"],
+      "climate.idle": ["heat", { hvac_action: "idle" }],
+      "climate.busy": ["heat", { hvac_action: "heating" }],
+      "switch.off": ["off"],
+      "sensor.gone": ["unavailable"],
+    });
+    expect(isRunning(h.states["sensor.p"], 800)).toBe(true);
+    expect(isRunning(h.states["sensor.p"], 12)).toBe(false);
+    expect(isRunning(h.states["climate.idle"], undefined)).toBe(false);
+    expect(isRunning(h.states["climate.busy"], undefined)).toBe(true);
+    expect(isRunning(h.states["switch.off"], undefined)).toBe(false);
+    expect(isRunning(h.states["sensor.gone"], undefined)).toBe(false);
+  });
+});

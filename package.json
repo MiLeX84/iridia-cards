@@ -1,7 +1,7 @@
 {
   "name": "iridia-cards",
   "private": true,
-  "version": "0.7.3",
+  "version": "0.8.0",
   "type": "module",
   "description": "One set of glass cards for Home Assistant: graphs, sliders, rooms, energy flow, pop-ups and pop-outs.",
   "license": "MIT",
@@ -16,7 +16,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && vite build --mode house",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -27,11 +27,13 @@
   },
   "dependencies": {
     "echarts": "^6.1.0",
-    "lit": "^3.3.0"
+    "lit": "^3.3.0",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",
     "@types/node": "^25.2.1",
+    "@types/three": "^0.188.0",
     "eslint": "^9.39.2",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-lit": "^2.1.1",

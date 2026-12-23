@@ -10,7 +10,7 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
 // The licence asks that this notice travels with the file. At the end, so the source map stays right.
 const NOTICE = `
 /*! Iridia ${pkg.version} | MIT | (c) 2026 Robin Ridler (ECharts Raw Card), (c) 2026 MiLeX84 and Iridia contributors
- *  Includes Apache ECharts (Apache-2.0), ZRender, Lit (BSD-3-Clause) and tslib (0BSD).
+ *  Includes Apache ECharts (Apache-2.0), ZRender, Lit (BSD-3-Clause), tslib (0BSD) and three.js (MIT).
  *  https://github.com/MiLeX84/iridia-cards/blob/main/THIRD_PARTY_NOTICES.md */
 `;
 
@@ -21,7 +21,8 @@ const notice: Plugin = {
   },
 };
 
-export default defineConfig({
+/** `vite build --mode house` builds the 3D part, which iridia-house loads when it is needed. */
+export default defineConfig(({ mode }) => ({
   plugins: [notice],
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
@@ -63,18 +64,18 @@ export default defineConfig({
 
     // Not Vite's library mode: that leaves the white space in, which doubles the file.
     rollupOptions: {
-      input: "src/index.ts",
-      preserveEntrySignatures: false,
+      input: mode === "house" ? "src/house/scene.ts" : "src/index.ts",
+      preserveEntrySignatures: mode === "house" ? "strict" : false,
       output: {
         format: "es",
-        entryFileNames: "iridia-cards.js",
-        // Home Assistant loads one file.
+        entryFileNames: mode === "house" ? "iridia-house.js" : "iridia-cards.js",
+        // Home Assistant loads one file, and one more on pages with the 3D house.
         inlineDynamicImports: true,
       },
     },
 
     outDir: "dist",
-    emptyOutDir: true,
+    emptyOutDir: mode !== "house",
   },
 
   // ─────────────────────────────────────────────
@@ -83,4 +84,4 @@ export default defineConfig({
   esbuild: {
     keepNames: !isProd,
   },
-});
+}));

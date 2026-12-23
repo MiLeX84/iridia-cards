@@ -74,6 +74,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ steps.tag.outputs.tag }}" dist/iridia-cards.js dist/iridia-cards.js.map \
+          gh release create "${{ steps.tag.outputs.tag }}" dist/iridia-cards.js dist/iridia-house.js dist/iridia-cards.js.map \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "${{ steps.tag.outputs.tag }}" --generate-notes ${{ steps.tag.outputs.pre }}

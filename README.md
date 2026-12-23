@@ -1,6 +1,6 @@
 # Iridia
 
-One set of glass cards for Home Assistant: graphs, sliders, rooms, energy flow, weather, media, pop-ups and floating windows. One file, one look, and a form for every card.
+One set of glass cards for Home Assistant: graphs, sliders, rooms, energy flow, weather, media, pop-ups, floating windows and your house in 3D. One look, and a form for every card.
 
 ![A dashboard made with Iridia cards on a dusk background](docs/images/home.jpg)
 
@@ -31,9 +31,9 @@ One set of glass cards for Home Assistant: graphs, sliders, rooms, energy flow, 
 
 ### By hand
 
-1. Download `iridia-cards.js` from the [latest release](https://github.com/MiLeX84/iridia-cards/releases/latest).
-2. Put it in the `www` folder of your Home Assistant configuration.
-3. Go to **Settings > Dashboards > Resources** (in the menu with the three dots) and add `/local/iridia-cards.js` as a **JavaScript module**.
+1. Download `iridia-cards.js` and `iridia-house.js` from the [latest release](https://github.com/MiLeX84/iridia-cards/releases/latest).
+2. Put both in the `www` folder of your Home Assistant configuration.
+3. Go to **Settings > Dashboards > Resources** (in the menu with the three dots) and add `/local/iridia-cards.js` as a **JavaScript module**. The second file loads by itself on pages with the 3D house.
 
 Tested with Home Assistant 2026.12.
 
@@ -79,6 +79,7 @@ legend: false
 | [iridia-rooms](#iridia-rooms) | A tile per room, filled in from your areas |
 | [iridia-glance](#iridia-glance) | Page title, key values and alerts |
 | [iridia-flow](#iridia-flow) | Where the power goes right now |
+| [iridia-house](#iridia-house) | Your house in 3D with the power that flows through it |
 | [iridia-rings](#iridia-rings) | Rings, gauges and bars against a target |
 | [iridia-media](#iridia-media) | Artwork, buttons and volume of a player |
 | [iridia-weather](#iridia-weather) | The weather now, by hour and by day |
@@ -269,6 +270,62 @@ devices:
 ```
 
 `grid` is above zero while you take power, and `battery` is above zero while it gives power. If yours is the other way round, set `invert_grid: true` or `invert_battery: true`.
+
+### iridia-house
+
+![A made-up house at night, with glowing windows, solar panels, a battery and a car](docs/images/house.jpg)
+
+A house in 3D that you describe with a few measurements. Power runs along the wires in the direction it really flows, and faster when there is more of it. The battery fills up, windows glow when the lights behind them are on, and day, night, rain and snow follow your sensors. Drag to turn it.
+
+```yaml
+type: custom:iridia-house
+title: Right now
+solar: sensor.solar_power
+grid: sensor.grid_power
+battery: sensor.battery_power
+battery_level: sensor.battery_level
+car: sensor.car_charger_power
+weather: weather.home
+length: 11
+depth: 8
+wall_height: 5.2
+```
+
+That is enough for a house with windows, a door and two rows of panels. Describe your own with lists. `at` is the distance in metres from the left end of a wall to the middle of the thing, seen from outside:
+
+```yaml
+type: custom:iridia-house
+view: front_right
+solar: sensor.solar_power
+length: 9
+depth: 7
+roof_pitch: 42
+openings:
+  - kind: door
+    wall: front
+    at: 4.5
+  - kind: window
+    wall: front
+    at: 2
+    width: 1.8
+    panes: 3
+    light: light.ceiling
+  - kind: glass_door
+    wall: right
+    at: 3.5
+panels:
+  - side: front
+    count: 6
+  - side: front
+    count: 4
+    lying: true
+equipment:
+  - kind: heat_pump
+    wall: right
+    at: 6
+```
+
+`view` picks the corner you look at. Colours come from the palette of the page; walls, roof, door and car have their own. The picture rests while it is off the screen, and `animate: false` stops all movement.
 
 ### iridia-rings
 
@@ -476,7 +533,7 @@ Iridia sends nothing about your home anywhere. Two cards talk to outside service
 ```bash
 npm install
 npm test
-npm run build # dist/iridia-cards.js
+npm run build # dist/iridia-cards.js and dist/iridia-house.js
 ```
 
 A card is one file in `src/cards` with its options as a list. The form, the checks, the short YAML and [docs/cards.md](docs/cards.md) all come from that list.

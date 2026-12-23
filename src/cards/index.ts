@@ -3,6 +3,7 @@ import { IridiaButtons } from "./buttons";
 import { IridiaFlow } from "./flow";
 import { IridiaGlance } from "./glance";
 import { IridiaGraph } from "./graph";
+import { IridiaHouse } from "./house";
 import { IridiaMedia } from "./media";
 import { IridiaPanel } from "./panel";
 import { IridiaPopup } from "./popup";
@@ -21,6 +22,7 @@ export const CARDS = [
   IridiaRooms,
   IridiaGlance,
   IridiaFlow,
+  IridiaHouse,
   IridiaRings,
   IridiaMedia,
   IridiaWeather,

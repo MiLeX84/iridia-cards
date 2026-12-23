@@ -425,6 +425,90 @@ Where the power comes from and goes to right now: solar, grid, battery, home and
 | `icon` | Icon. | icon |  |
 | `color` | Colour. | colour |  |
 
+## iridia-house
+
+Your house in 3D, built from a few measurements, with the power that flows through it right now.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `solar` | Solar power. | list of entities |  |
+| `grid` | Grid power. Above zero when you take from the grid. | entity |  |
+| `grid_export` | Power to the grid. Only if your meter has two sensors. | entity |  |
+| `battery` | Battery power. Above zero when the battery gives power. | entity |  |
+| `battery_level` | Battery level. | entity |  |
+| `home` | Home power. Empty: worked out from the others. | entity |  |
+| `car` | Car charging power. | entity |  |
+| `car_here` | Car is there. A plug, a tracker or a status. Empty: the car is always there. | entity |  |
+| `car_status` | Car status. Text below the car's power. | entity |  |
+| `heat_pump` | Heat pump. Its power or its climate. The fan turns while it runs. | entity |  |
+| `weather` | Weather. | entity |  |
+| `temperature` | Outdoor temperature. | entity |  |
+| `sun` | Sun. For day and night. | entity | `sun.sun` |
+| `length` | Length along the ridge. | number (m) | `11` |
+| `depth` | Depth. | number (m) | `7.5` |
+| `wall_height` | Height of the walls. | number (m) | `2.6` |
+| `roof_pitch` | Slope of the roof. | number (°) | `38` |
+| `view` | Seen from. | `front_right`, `front_left`, `back_right`, `back_left` | `front_right` |
+| `openings` | Windows and doors. Empty: some that suit the size. | list, see below |  |
+| `panels` | Rows of solar panels. From the gutter up. Empty: two rows, when there is a solar sensor. | list, see below |  |
+| `equipment` | Things around the house. Without an entry, a thing shows when there is a sensor for it. | list, see below |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `labels` | Values. | `true` or `false` | `true` |
+| `falling` | Rain and snow. When the weather entity says so. | `true` or `false` | `true` |
+| `drag` | Turn by dragging. | `true` or `false` | `true` |
+| `invert_grid` | Turn grid around. When your sensor is below zero while you take power. | `true` or `false` | `false` |
+| `invert_battery` | Turn battery around. When your sensor is above zero while it charges. | `true` or `false` | `false` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `height` | Height of the picture. Empty: fits the width. | number (px) |  |
+| `tolerance` | No flow below. | number (W) | `15` |
+| `wall_color` | Walls. | colour |  |
+| `roof_color` | Roof. | colour |  |
+| `bay_color` | Bay. | colour |  |
+| `door_color` | Front door. | colour |  |
+| `car_color` | Car. | colour |  |
+| `car_top_color` | Roof and bonnet of the car. | colour |  |
+
+### Each entry of `openings`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `kind` | Kind. | `window`, `door`, `glass_door`, `bay` | `window` |
+| `wall` | Wall. Left and right as seen from the front. | `front`, `back`, `left`, `right` | `front` |
+| `at` | Place. From the left end of the wall to the middle, seen from outside. | number (m) |  |
+| `width` | Width. | number (m) |  |
+| `height` | Height. | number (m) |  |
+| `sill` | Height above the ground. | number (m) |  |
+| `panes` | Panes next to each other. | number |  |
+| `out` | How far a bay stands out. | number (m) |  |
+| `light` | Lights. The window glows when one of these is on. Empty: it glows at night. | list of entities |  |
+
+### Each entry of `panels`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `side` | Side of the roof. | `front`, `back` | `front` |
+| `count` | Panels in the row. | number |  |
+| `lying` | Lying. Wider than high. | `true` or `false` | `false` |
+
+### Each entry of `equipment`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `kind` | Kind. | `battery`, `heat_pump`, `charger`, `meter`, `pole`, `car` | `battery` |
+| `wall` | Wall. Left and right as seen from the front. | `front`, `back`, `left`, `right` |  |
+| `at` | Place. From the left end of the wall to the middle, seen from outside. | number (m) |  |
+| `away` | Distance from the wall. For the pole and the car. For the meter: height above the ground. | number (m) |  |
+
 ## iridia-rings
 
 Values against a target, as rings, gauges or bars.
