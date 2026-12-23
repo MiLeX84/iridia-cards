@@ -1,7 +1,7 @@
 import { LitElement, css, html } from "lit";
 import type { HomeAssistant } from "./ha-types";
 import { flowColumns, flowLayout } from "./card/aurora-core";
-import { pack } from "../core/pack";
+import { SteadyWidth, pack } from "../core/pack";
 
 /**
  * live-flow-view: a dashboard view for the same `sections:` config as the native
@@ -65,6 +65,7 @@ export class LiveFlowView extends LitElement {
   private _config: FlowViewConfig = {};
   private _native?: NativeView;
   private _raf = 0;
+  private _steady = new SteadyWidth();
   private _ro = new ResizeObserver(() => this._schedule());
 
   public setConfig(config: FlowViewConfig): void {
@@ -112,8 +113,8 @@ export class LiveFlowView extends LitElement {
     const flow = this.renderRoot.querySelector<HTMLElement>(".flow");
     if (!flow) return;
     flow.style.maxWidth = this._config.max_width ? `${this._config.max_width}px` : "";
-    const width = flow.clientWidth;
-    if (!width) return;
+    if (!flow.clientWidth) return;
+    const width = this._steady.next(flow.clientWidth, performance.now());
     const gap = this._config.gap ?? (width < 700 ? 20 : 28);
     const columns = flowColumns(
       width,

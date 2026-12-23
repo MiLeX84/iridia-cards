@@ -129,3 +129,33 @@ export function pack(
   walk(0, new Array<number>(columns).fill(0), []);
   return { boxes: best!.boxes, height: best!.height };
 }
+
+/**
+ * Keeps a page from shaking. A page about as tall as the window can loop: the scrollbar appears,
+ * the page gets narrower, its layout changes height, the scrollbar goes, the page gets wider again.
+ * Once a width comes straight back, the narrower of the two is used until the width really changes.
+ */
+export class SteadyWidth {
+  private seen: { width: number; at: number }[] = [];
+  private loop?: [narrow: number, wide: number];
+
+  next(width: number, now: number): number {
+    if (this.loop?.includes(width)) return this.loop[0];
+    this.loop = undefined;
+    const last = this.seen.at(-1);
+    const before = this.seen.length > 1 ? this.seen[0] : undefined;
+    if (last?.width === width) return width;
+    if (
+      last &&
+      before?.width === width &&
+      now - before.at < 1000 &&
+      Math.abs(last.width - width) <= 40
+    ) {
+      this.loop = [Math.min(width, last.width), Math.max(width, last.width)];
+      this.seen = [];
+      return this.loop[0];
+    }
+    this.seen = [...this.seen, { width, at: now }].slice(-2);
+    return width;
+  }
+}

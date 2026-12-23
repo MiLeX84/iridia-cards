@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pack, type PackItem } from "../src/core/pack";
+import { SteadyWidth, pack, type PackItem } from "../src/core/pack";
 
 const it1 = (span: number, height: number, wide = span): PackItem => ({
   sizes: Array.from({ length: wide - span + 1 }, (_, i) => ({ span: span + i, height })),
@@ -73,5 +73,32 @@ describe("filled layout", () => {
       10,
     );
     expect(p.height).toBe(1090);
+  });
+});
+
+describe("SteadyWidth", () => {
+  it("stops a scrollbar loop at the narrower width", () => {
+    const s = new SteadyWidth();
+    expect([1840, 1823, 1840, 1823, 1840].map((w, i) => s.next(w, i * 16))).toEqual([
+      1840, 1823, 1823, 1823, 1823,
+    ]);
+  });
+  it("accepts the same width again and again", () => {
+    const s = new SteadyWidth();
+    expect([1840, 1840, 1840, 1823, 1823].map((w, i) => s.next(w, i * 16))).toEqual([
+      1840, 1840, 1840, 1823, 1823,
+    ]);
+  });
+  it("lets go when the window really changes", () => {
+    const s = new SteadyWidth();
+    [1840, 1823, 1840].forEach((w, i) => s.next(w, i * 16));
+    expect(s.next(1500, 60)).toBe(1500);
+    expect(s.next(1840, 80)).toBe(1840);
+  });
+  it("follows slow changes and big ones", () => {
+    const s = new SteadyWidth();
+    expect([s.next(1840, 0), s.next(1823, 100), s.next(1840, 5000)]).toEqual([1840, 1823, 1840]);
+    const t = new SteadyWidth();
+    expect([t.next(1840, 0), t.next(1600, 100), t.next(1840, 200)]).toEqual([1840, 1600, 1840]);
   });
 });
