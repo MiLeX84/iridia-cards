@@ -8,7 +8,7 @@ import {
   type BaseConfig,
   type CardInfo,
 } from "../core/card";
-import { shell } from "../core/looks";
+import { atMost, shell } from "../core/looks";
 import { domainOf, nameOf, pick } from "../core/ha";
 import {
   action,
@@ -70,7 +70,9 @@ export class IridiaButtons extends IridiaCard<Config> {
         ],
         "wide",
       ),
-      number("columns", "Columns", 1, 12, { help: "Empty: as many as fit." }),
+      number("columns", "Columns", 1, 12, {
+        help: "At most this many; fewer on a narrow screen. Empty: as many as fit.",
+      }),
       flag("icons", "Icons", true),
       flag("names", "Names", true),
       ...commonOptions,
@@ -146,7 +148,7 @@ export class IridiaButtons extends IridiaCard<Config> {
     if (!this.list.length) return this.note("Add a button to this card.");
     return html`<div
       class="list ${c.shape}"
-      style=${c.columns ? `grid-template-columns:repeat(${c.columns},minmax(0,1fr))` : ""}
+      style=${atMost(c.columns, c.shape === "wide" ? 128 : 44)}
     >
       ${this.list.map((b) => {
         const on = b.entity ? isActive(this.hass?.states[b.entity]) : false;
@@ -195,11 +197,16 @@ export class IridiaButtons extends IridiaCard<Config> {
         padding: 8px 15px;
         border-radius: var(--ir-inner);
         background: var(--ir-track);
+        /* Again, for a button with its own colour. */
+        --ir-accent-text: var(--ir-accent);
         font-weight: 600;
         line-height: 1.2;
         transition:
           background 0.2s,
           scale 0.12s;
+      }
+      :host([light]) .b {
+        --ir-accent-text: color-mix(in srgb, var(--ir-accent) 45%, #10262e);
       }
       .b:active {
         scale: 0.97;

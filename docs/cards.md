@@ -164,7 +164,7 @@ Values, switches, scenes and scripts as equal tiles, with colours by value and a
 |---|---|---|---|
 | `entities` (needed) | Entities. | list, see below |  |
 | `layout` | Layout. | `tiles`, `rows` | `tiles` |
-| `columns` | Columns. Empty: as many as fit. | number |  |
+| `columns` | Columns. At most this many; fewer on a narrow screen. Empty: as many as fit. | number |  |
 | `lock_entity` | Padlock uses this helper. The tiles are unlocked for everyone while it is on. | entity |  |
 
 ### Flags
@@ -228,7 +228,7 @@ Buttons for scenes, scripts, pages and pop-ups.
 |---|---|---|---|
 | `buttons` (needed) | Buttons. | list, see below |  |
 | `shape` | Shape. | `wide`, `tall`, `round` | `wide` |
-| `columns` | Columns. Empty: as many as fit. | number |  |
+| `columns` | Columns. At most this many; fewer on a narrow screen. Empty: as many as fit. | number |  |
 
 ### Flags
 
@@ -259,7 +259,7 @@ A tile per room, filled in from your areas. A tap opens the room as a pop-up.
 | Option | What it does | Value | Default |
 |---|---|---|---|
 | `rooms` | Rooms. Empty: every area that has a temperature or a light. | list, see below |  |
-| `columns` | Columns. Empty: as many as fit. | number |  |
+| `columns` | Columns. At most this many; fewer on a narrow screen. Empty: as many as fit. | number |  |
 
 ### Flags
 

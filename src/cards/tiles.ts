@@ -13,7 +13,7 @@ import { formatRelative, judged, readValue } from "../core/format";
 import { loadStates, spanOf, sparkline, thin, type Point } from "../core/series";
 import { entitiesOf, showValue, templatesOf, valueOptions, type ValueItem } from "../core/value";
 import { domainOf, isUnavailable, nameOf, pick } from "../core/ha";
-import { shell } from "../core/looks";
+import { atMost, shell } from "../core/looks";
 import {
   action,
   choice,
@@ -115,7 +115,9 @@ export class IridiaTiles extends IridiaCard<Config> {
         ],
         "tiles",
       ),
-      number("columns", "Columns", 1, 8, { help: "Empty: as many as fit." }),
+      number("columns", "Columns", 1, 8, {
+        help: "At most this many; fewer on a narrow screen. Empty: as many as fit.",
+      }),
       entity("lock_entity", "Padlock uses this helper", ["input_boolean", "switch"], {
         help: "The tiles are unlocked for everyone while it is on.",
       }),
@@ -498,10 +500,7 @@ export class IridiaTiles extends IridiaCard<Config> {
   protected body(): unknown {
     if (!this.list.length) return this.note("Add an entity to this card.");
     const n = this.config.columns;
-    return html`<div
-      class="tiles ${this.config.layout}"
-      style=${n ? `grid-template-columns:repeat(${n},minmax(0,1fr))` : ""}
-    >
+    return html`<div class="tiles ${this.config.layout}" style=${atMost(n, 110)}>
       ${this.list.filter((i) => this.shows(i)).map((i) => this.tile(i))}
     </div>`;
   }

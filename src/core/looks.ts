@@ -69,6 +69,12 @@ export function lookVars(c: LookConfig & { look?: string }): Record<string, stri
   return out;
 }
 
+/** At most `n` columns, and fewer where they would get narrower than `min` pixels. */
+export const atMost = (n: number | undefined, min: number, gap = 10): string =>
+  n
+    ? `grid-template-columns:repeat(auto-fill,minmax(min(100%,max(${min}px,(100% - ${(n - 1) * gap}px)/${n} - 0.1px)),1fr))`
+    : "";
+
 /** A darker step of the same hue, so light text stays readable on a filled bar. */
 export const dim = (c: string): string => `oklch(from ${c} calc(l * 0.76) calc(c * 0.95) h / 0.92)`;
 

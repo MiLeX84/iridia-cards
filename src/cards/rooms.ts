@@ -18,7 +18,7 @@ import {
   type Hass,
 } from "../core/ha";
 import { layer, type PopupConfig } from "../core/layer";
-import { shell } from "../core/looks";
+import { atMost, shell } from "../core/looks";
 import {
   action,
   entity,
@@ -278,7 +278,9 @@ export class IridiaRooms extends IridiaCard<Config> {
             return f.temperature || f.lights.length;
           }),
       }),
-      number("columns", "Columns", 1, 8, { help: "Empty: as many as fit." }),
+      number("columns", "Columns", 1, 8, {
+        help: "At most this many; fewer on a narrow screen. Empty: as many as fit.",
+      }),
       flag("temperature", "Temperature", true),
       flag("humidity", "Humidity", true),
       flag("lights", "Lights that are on", true),
@@ -519,12 +521,7 @@ export class IridiaRooms extends IridiaCard<Config> {
     const rooms = this.fill();
     if (!rooms.length) return this.note("Add areas in Home Assistant, or add rooms to this card.");
     const n = this.config.columns;
-    return html`<div
-      class="rooms"
-      style=${n ? `grid-template-columns:repeat(${n},minmax(0,1fr))` : ""}
-    >
-      ${rooms.map((f) => this.tile(f))}
-    </div>`;
+    return html`<div class="rooms" style=${atMost(n, 140)}>${rooms.map((f) => this.tile(f))}</div>`;
   }
 
   getCardSize(): number {
