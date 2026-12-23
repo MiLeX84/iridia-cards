@@ -52,6 +52,7 @@ interface Config extends BaseConfig, HouseConfig {
   invert_battery: boolean;
   labels: boolean;
   drag: boolean;
+  show_car: boolean;
   falling: boolean;
   tolerance: number;
   view: View;
@@ -62,6 +63,7 @@ interface Config extends BaseConfig, HouseConfig {
   door_color?: string;
   car_color?: string;
   car_top_color?: string;
+  charger_color?: string;
 }
 
 const wall = (more: Partial<Option> = {}) =>
@@ -110,7 +112,7 @@ const thingOptions: Options = [
   wall({ default: undefined }),
   number("at", "Place", -15, 55, { step: 0.01, unit: "m", help: AT }),
   metres("away", "Distance from the wall", 25, {
-    help: "For the pole and the car. For the meter: height above the ground.",
+    help: "For the pole and the car. For the meter and the charger: height above the ground.",
   }),
 ];
 
@@ -217,6 +219,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         subtitle: "wall",
         help: "Without an entry, a thing shows when there is a sensor for it.",
       }),
+      flag("show_car", "Car", true, "Off: only the charger, when there is a sensor for the car."),
       flag("labels", "Values", true),
       flag("falling", "Rain and snow", true, "When the weather entity says so."),
       flag("drag", "Turn by dragging", true),
@@ -245,6 +248,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       paint("door_color", "Front door"),
       paint("car_color", "Car"),
       paint("car_top_color", "Roof and bonnet of the car"),
+      paint("charger_color", "Charger"),
       ...tapOptions,
     ],
     stub: (hass) => {
@@ -259,7 +263,7 @@ export class IridiaHouse extends IridiaCard<Config> {
   /** The colours and config that the scene was made with. */
   private look = "";
   private stale = true;
-  private spots: Spots = {};
+  private spots?: Spots = {};
   private wide = false;
   private problem?: string;
   private sizes?: ResizeObserver;
@@ -278,6 +282,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         grid: !!(c.grid ?? c.grid_export),
         battery: !!(c.battery ?? c.battery_level),
         car: !!(c.car ?? c.car_here),
+        showCar: c.show_car,
         heatPump: !!c.heat_pump,
       },
       c.view,
@@ -376,6 +381,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       bay: rgb(this.color(c.bay_color, mix(tint, 38, "#b9b0d4"))),
       door: rgb(this.color(c.door_color, mix(tint, 35, "#08050f"))),
       paint: rgb(this.color(c.car_color, "var(--ir-accent)")),
+      charger: rgb(this.color(c.charger_color, mix(tint, 8, "#ffffff"))),
       carTop: rgb(this.color(c.car_top_color, mix(tint, 35, "#0b0814"))),
     };
   }
@@ -411,8 +417,9 @@ export class IridiaHouse extends IridiaCard<Config> {
             colors,
             animate: this.config.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches,
             onSpots: (spots) => {
+              const same = !spots && !this.spots;
               this.spots = spots;
-              this.requestUpdate();
+              if (!same) this.requestUpdate();
             },
           });
           canvas.addEventListener("webglcontextlost", () => {
@@ -501,6 +508,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       least: Math.max(1, c.tolerance),
       level: this.level,
       carHere: this.carHere() || p.car >= Math.max(50, c.tolerance),
+      plugged: carIsHere(s[c.car_status ?? c.car_here ?? ""]?.state ?? "off"),
       heatPump: isRunning(s[c.heat_pump ?? ""], watts(this.hass, c.heat_pump)),
       night,
       sky: c.falling || sky === "clear" ? sky : "cloudy",
@@ -627,9 +635,13 @@ export class IridiaHouse extends IridiaCard<Config> {
     </button>`;
   }
 
+  /** Where the values were before the house was turned, so that they fade out in place. */
+  private places: Spots = {};
+
   /** A value in the picture, tied to its thing with a line. */
   private pin(l: Label) {
-    const at = this.spots[l.spot];
+    if (this.spots) this.places = this.spots;
+    const at = this.places[l.spot];
     if (!at) return nothing;
     const below = l.spot === "home" || l.spot === "battery";
     // Near the edge of the card a value moves inwards.
@@ -690,7 +702,12 @@ export class IridiaHouse extends IridiaCard<Config> {
       ${
         labels.length
           ? pins
-            ? html`<div class="pins">${labels.map((l) => this.pin(l))}</div>`
+            ? html`<div class="pins ${this.spots ? "" : "gone"}" ?inert=${!this.spots}>
+                  ${labels.map((l) => this.pin(l))}
+                </div>
+                <div class="dock ${this.spots ? "gone" : ""}" ?inert=${!!this.spots}>
+                  ${labels.map((l) => this.label(l))}
+                </div>`
             : html`<div class="row">${labels.map((l) => this.label(l))}</div>`
           : nothing
       }`;
@@ -767,6 +784,43 @@ export class IridiaHouse extends IridiaCard<Config> {
         inset: 0;
         z-index: 2;
         pointer-events: none;
+      }
+      .pins,
+      .dock {
+        transition:
+          opacity 0.28s ease,
+          translate 0.28s ease;
+      }
+      .gone {
+        opacity: 0;
+      }
+      .gone .pill-box {
+        pointer-events: none;
+      }
+      /* While the house is turned, the values wait in one row at the lower edge. */
+      .dock {
+        position: absolute;
+        inset: auto var(--ir-pad) var(--ir-pad);
+        z-index: 2;
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+        pointer-events: none;
+      }
+      .dock.gone {
+        translate: 0 10px;
+      }
+      .dock .pill-box {
+        pointer-events: auto;
+        white-space: nowrap;
+      }
+      .dock .txt small:last-child {
+        display: none;
+      }
+      @container (min-width: 1000px) {
+        .dock .txt small:last-child {
+          display: block;
+        }
       }
       .pin {
         position: absolute;

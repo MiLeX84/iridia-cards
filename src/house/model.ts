@@ -35,7 +35,7 @@ export interface Thing {
   kind: ThingKind;
   wall: Wall;
   at: number;
-  /** From the wall, or up the wall for a meter. */
+  /** From the wall. For a meter and a charger: its height on the wall. */
   away: number;
 }
 
@@ -56,6 +56,8 @@ export interface Has {
   grid: boolean;
   battery: boolean;
   car: boolean;
+  /** False: a charger without a car next to it. */
+  showCar?: boolean;
   heatPump: boolean;
 }
 
@@ -83,6 +85,34 @@ export type View = keyof typeof VIEWS;
 
 export const wallLength = (h: { length: number; depth: number }, w: Wall): number =>
   w === "front" || w === "back" ? h.length : h.depth;
+
+/** From left to right when somebody walks around the house and looks at it. */
+const AROUND: readonly Wall[] = ["front", "right", "back", "left"];
+
+/** The shortest way around the house from a place on one wall to a place on another. */
+export function wallsBetween(
+  h: { length: number; depth: number },
+  from: Wall,
+  a: number,
+  to: Wall,
+  b: number,
+): { ahead: boolean; walls: Wall[] } {
+  const go = (step: 1 | -1) => {
+    const walls = [from];
+    let i = AROUND.indexOf(from);
+    let far = step > 0 ? wallLength(h, from) - a : a;
+    while (AROUND[i] !== to) {
+      i = (i + step + 4) % 4;
+      walls.push(AROUND[i]);
+      if (AROUND[i] !== to) far += wallLength(h, AROUND[i]);
+    }
+    return { walls, far: far + (step > 0 ? b : wallLength(h, to) - b) };
+  };
+  const right = go(1);
+  const left = go(-1);
+  const ahead = right.far <= left.far;
+  return { ahead, walls: (ahead ? right : left).walls };
+}
 
 const clamp = (n: unknown, lo: number, hi: number, or: number): number => {
   const v = Number(n);
@@ -168,7 +198,7 @@ export function buildHouse(c: HouseConfig, has: Has, view: View): House {
   }));
 
   const things = (c.equipment ?? [])
-    .filter((t) => !!t.kind)
+    .filter((t) => !!t.kind && (t.kind !== "car" || has.showCar !== false))
     .map((t) => {
       const side = isWall(t.wall) ? t.wall : gable;
       return thing(box, t.kind!, side, t.at, t.away);
@@ -183,7 +213,7 @@ export function buildHouse(c: HouseConfig, has: Has, view: View): House {
   add(has.battery, "battery", at(0.2));
   add(has.heatPump, "heat_pump", at(0.42));
   add(has.car, "charger", at(0.8));
-  add(has.car, "car", at(0.72));
+  add(has.car && has.showCar !== false, "car", at(0.72));
   add(has.grid, "meter", at(0.5));
   add(has.grid, "pole", at(0.95));
 
@@ -208,7 +238,9 @@ function thing(
 ): Thing {
   const len = wallLength(box, wall);
   const free = kind === "pole" || kind === "car";
-  const usual = { pole: 6, car: 2.6, meter: 2.3 } as Partial<Record<ThingKind, number>>;
+  const usual = { pole: 6, car: 2.6, meter: 2.3, charger: 1.3 } as Partial<
+    Record<ThingKind, number>
+  >;
   return {
     kind,
     wall,

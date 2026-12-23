@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { flows, watts } from "../src/cards/flow";
 import { greeting, levelOf, sortAlerts } from "../src/cards/glance";
-import { fillRoom, popupOf, roomPopup, shortName } from "../src/cards/rooms";
+import { fillRoom, lightsForOn, popupOf, roomPopup, shortName } from "../src/cards/rooms";
 import { heat } from "../src/cards/weather";
 import { canTap, tappable, type Tappable } from "../src/core/actions";
 import { brightness, color, cssSafe, withAlpha } from "../src/core/colors";
@@ -117,6 +117,20 @@ describe("rooms", () => {
         tap_action: { perform_action: "homeassistant.turn_off", target: { entity_id: lights } },
       },
     ]);
+  });
+  it("leaves lights for turning on by hand out of all on, but not out of all off", () => {
+    const lights = ["light.a", "light.b"];
+    const room = { area: "den", lights, manual_lights: ["light.b"] };
+    expect(lightsForOn(fillRoom(h, room))).toEqual(["light.a"]);
+    const [first] = roomPopup(fillRoom(h, room)).cards!;
+    expect(first.buttons).toMatchObject([
+      { name: "All on", tap_action: { target: { entity_id: ["light.a"] } } },
+      { name: "All off", tap_action: { target: { entity_id: lights } } },
+    ]);
+    const none = { ...room, manual_lights: lights };
+    const [only] = roomPopup(fillRoom(h, none)).cards!;
+    expect(only.buttons).toMatchObject([{ name: "All off" }]);
+    expect(only.buttons).toHaveLength(1);
   });
 });
 

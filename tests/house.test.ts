@@ -6,6 +6,7 @@ import {
   layPanels,
   skyOf,
   wallLength,
+  wallsBetween,
   VIEWS,
   type Has,
   type HouseConfig,
@@ -126,6 +127,37 @@ describe("what the sensors say", () => {
     expect(isRunning(h.states["climate.busy"], undefined)).toBe(true);
     expect(isRunning(h.states["switch.off"], undefined)).toBe(false);
     expect(isRunning(h.states["sensor.gone"], undefined)).toBe(false);
+  });
+});
+
+describe("the way around the house", () => {
+  const box = { length: 12, depth: 8 };
+  it("takes the shorter side", () => {
+    // From near the front corner of the left gable to the front
+    expect(wallsBetween(box, "left", 7, "front", 2)).toEqual({
+      ahead: true,
+      walls: ["left", "front"],
+    });
+    expect(wallsBetween(box, "left", 1, "back", 11)).toEqual({
+      ahead: false,
+      walls: ["left", "back"],
+    });
+    expect(wallsBetween(box, "left", 7, "right", 1).walls).toEqual(["left", "front", "right"]);
+    expect(wallsBetween(box, "left", 1, "right", 7).walls).toEqual(["left", "back", "right"]);
+  });
+
+  it("can leave out the car but keep the charger", () => {
+    const has = { solar: true, grid: true, battery: true, car: true, heatPump: false };
+    const kinds = (showCar: boolean, equipment?: { kind: "car" }[]) =>
+      buildHouse(
+        { length: 12, depth: 8, wall_height: 2.6, roof_pitch: 38, equipment },
+        { ...has, showCar },
+        "front_right",
+      ).things.map((t) => t.kind);
+    expect(kinds(true)).toContain("car");
+    expect(kinds(false)).not.toContain("car");
+    expect(kinds(false, [{ kind: "car" }])).not.toContain("car");
+    expect(kinds(false)).toContain("charger");
   });
 });
 

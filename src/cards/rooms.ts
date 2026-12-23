@@ -40,6 +40,7 @@ interface Room extends Tappable {
   temperature?: string;
   humidity?: string;
   lights?: string[];
+  manual_lights?: string[];
   alerts?: string[];
   scenes?: string[];
   exclude?: string[];
@@ -99,6 +100,12 @@ const roomOptions: Options = [
     name: "lights",
     label: "Lights",
     selector: { entity: { multiple: true, filter: [{ domain: ["light", "switch"] }] } },
+  },
+  {
+    name: "manual_lights",
+    label: "Lights that you only turn on by hand",
+    selector: { entity: { multiple: true, filter: [{ domain: ["light", "switch"] }] } },
+    help: "All on leaves these out. All off still turns them off.",
   },
   {
     name: "alerts",
@@ -191,6 +198,10 @@ export function fillRoom(hass: Hass | undefined, room: Room): Filled {
   };
 }
 
+/** The lights that "all on" turns on: not the ones that are only for turning on by hand. */
+export const lightsForOn = (f: { room: Room; lights: string[] }): string[] =>
+  f.lights.filter((id) => !f.room.manual_lights?.includes(id));
+
 /** A scene's name without the room in front: "Kitchen Dinner" is "Dinner" in the kitchen. */
 export function shortName(hass: Hass | undefined, id: string, room: string): string {
   const name = nameOf(hass, id);
@@ -224,17 +235,18 @@ export function roomPopup(f: Filled, hass?: Hass): PopupConfig {
   );
   const flat = { look: "none" };
   const cards: CardConfig[] = [];
+  const forOn = lightsForOn(f);
   if (lights.length > 1)
     cards.push({
       type: "custom:iridia-buttons",
       columns: 2,
-      buttons: (["on", "off"] as const).map((to) => ({
+      buttons: (forOn.length ? (["on", "off"] as const) : (["off"] as const)).map((to) => ({
         name: `All ${to}`,
         icon: to === "on" ? "mdi:lightbulb-group" : "mdi:lightbulb-group-off",
         tap_action: {
           action: "perform-action",
           perform_action: `homeassistant.turn_${to}`,
-          target: { entity_id: lights },
+          target: { entity_id: to === "on" ? forOn : lights },
         },
       })),
       ...flat,
@@ -445,7 +457,9 @@ export class IridiaRooms extends IridiaCard<Config> {
         ? html`<span>${on.length === 1 ? "1 light on" : `${on.length} lights on`}</span>`
         : nothing,
     ];
-    const reachable = f.lights.some((id) => !isUnavailable(this.hass?.states[id]));
+    const reachable = (on.length ? f.lights : lightsForOn(f)).some(
+      (id) => !isUnavailable(this.hass?.states[id]),
+    );
     return html`<div class="cell">
       <button
         class="tile room ${c.lights && on.length ? "lit" : ""}"
@@ -507,13 +521,15 @@ export class IridiaRooms extends IridiaCard<Config> {
     </div>`;
   }
 
-  /** Off when any light is on, else all on. */
+  /** Off when any light is on, else all on, except the ones for turning on by hand. */
   private switchLights(f: Filled, on: string[]): void {
+    const target = on.length ? on : lightsForOn(f);
+    if (!target.length) return;
     void this.hass?.callService?.(
       "homeassistant",
       on.length ? "turn_off" : "turn_on",
       {},
-      { entity_id: on.length ? on : f.lights },
+      { entity_id: target },
     );
   }
 

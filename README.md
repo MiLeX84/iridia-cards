@@ -225,7 +225,7 @@ rooms:
     status_text: Mower {value}
 ```
 
-Scenes come from the area. Give a scene an area in its settings, or list them under `scenes`. In the visual editor, the cards of each room are at the bottom, with a button per room. `only_my_cards: true` leaves out the automatic part.
+Scenes come from the area. Give a scene an area in its settings, or list them under `scenes`. In the visual editor, the cards of each room are at the bottom, with a button per room. `only_my_cards: true` leaves out the automatic part. Lights under `manual_lights` are left out when you turn all lights on, but all off still turns them off.
 
 ### iridia-glance
 
@@ -275,7 +275,7 @@ devices:
 
 ![A made-up house at night, with glowing windows, solar panels, a battery and a car](docs/images/house.jpg)
 
-A house in 3D that you describe with a few measurements. Power runs along the wires in the direction it really flows, and faster when there is more of it. The battery fills up, windows glow when the lights behind them are on, and day, night, rain and snow follow your sensors. Drag to turn it.
+A house in 3D that you describe with a few measurements. Power runs along the wires in the direction it really flows, and faster when there is more of it. The battery fills up, windows glow when the lights behind them are on, and day, night, rain and snow follow your sensors. Drag to turn it: the values then wait in a row at the lower edge. `show_car: false` leaves out the car and keeps the charger.
 
 ```yaml
 type: custom:iridia-house

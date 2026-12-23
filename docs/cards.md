@@ -292,6 +292,7 @@ A tile per room, filled in from your areas. A tap opens the room as a pop-up.
 | `temperature` | Temperature. | entity |  |
 | `humidity` | Humidity. | entity |  |
 | `lights` | Lights. | list of entities |  |
+| `manual_lights` | Lights that you only turn on by hand. All on leaves these out. All off still turns them off. | list of entities |  |
 | `alerts` | Shows when on. For example a window or motion sensor. | list of entities |  |
 | `scenes` | Scenes. Buttons in the pop-up. Empty: the scenes of the area. | list of entities |  |
 | `exclude` | Leave out. Entities of the area that should not show. | list of entities |  |
@@ -459,6 +460,7 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 
 | Option | What it does | Value | Default |
 |---|---|---|---|
+| `show_car` | Car. Off: only the charger, when there is a sensor for the car. | `true` or `false` | `true` |
 | `labels` | Values. | `true` or `false` | `true` |
 | `falling` | Rain and snow. When the weather entity says so. | `true` or `false` | `true` |
 | `drag` | Turn by dragging. | `true` or `false` | `true` |
@@ -477,6 +479,7 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 | `door_color` | Front door. | colour |  |
 | `car_color` | Car. | colour |  |
 | `car_top_color` | Roof and bonnet of the car. | colour |  |
+| `charger_color` | Charger. | colour |  |
 
 ### Each entry of `openings`
 
@@ -507,7 +510,7 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 | `kind` | Kind. | `battery`, `heat_pump`, `charger`, `meter`, `pole`, `car` | `battery` |
 | `wall` | Wall. Left and right as seen from the front. | `front`, `back`, `left`, `right` |  |
 | `at` | Place. From the left end of the wall to the middle, seen from outside. | number (m) |  |
-| `away` | Distance from the wall. For the pole and the car. For the meter: height above the ground. | number (m) |  |
+| `away` | Distance from the wall. For the pole and the car. For the meter and the charger: height above the ground. | number (m) |  |
 
 ## iridia-rings
 

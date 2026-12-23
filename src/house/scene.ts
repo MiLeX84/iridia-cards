@@ -46,9 +46,11 @@ import {
 } from "three";
 import { Quads, Solids, type P3 } from "./builder";
 import { buildCar, CAR_LENGTH } from "./car";
+import { buildCharger, CHARGER } from "./charger";
 import {
   layPanels,
   VIEWS,
+  wallsBetween,
   wallLength,
   type House,
   type Opening,
@@ -75,7 +77,8 @@ export type ColorName =
   | "bay"
   | "door"
   | "paint"
-  | "carTop";
+  | "carTop"
+  | "charger";
 export type Colors = Record<ColorName, string>;
 
 /** What moves and glows right now. */
@@ -91,6 +94,8 @@ export interface Live {
   /** 0 to 100. */
   level?: number;
   carHere: boolean;
+  /** The charger has a cable to a car. */
+  plugged: boolean;
   heatPump: boolean;
   night: boolean;
   sky: Sky;
@@ -107,8 +112,11 @@ export interface SceneOptions {
   colors: Colors;
   /** False draws only when something changes. */
   animate: boolean;
-  /** Where the things are on the canvas, in pixels. */
-  onSpots(spots: Spots): void;
+  /**
+   * Where the things are on the canvas, in pixels. While somebody turns the house
+   * the places are of no use, so then it is undefined.
+   */
+  onSpots(spots: Spots | undefined): void;
 }
 
 /** The shaders here work in plain sRGB. What the lights fall on is linear, see `Solids`. */
@@ -116,6 +124,8 @@ ColorManagement.enabled = false;
 
 const TILE = 0.32;
 const FOV = 34;
+/** The charger is small, so it is drawn a bit larger than it is. */
+const CHARGER_SIZE = 1.3;
 const rgb = (c: string) => new Color(c);
 const blend = (a: Color, b: Color, k: number) => a.clone().lerp(b, k);
 
@@ -137,6 +147,7 @@ export class HouseScene {
   private readonly camera = new PerspectiveCamera(FOV, 1, 0.5, 400);
   private readonly shaders: ShaderMaterial[] = [];
   private readonly flows: Flow[] = [];
+  private readonly cables: { dots: Vector3[]; room: BufferAttribute }[] = [];
   private readonly spots: Partial<Record<Spot, Vector3>> = {};
   private readonly fitTo: Vector3[] = [];
   private readonly key = new DirectionalLight(0xffffff, 1);
@@ -145,6 +156,7 @@ export class HouseScene {
   private readonly levels: { attribute: BufferAttribute; per: number[] }[] = [];
   private carParts: Object3D[] = [];
   private fans: Object3D[] = [];
+  private bolt?: ShaderMaterial;
   private bars: { mesh: Object3D; y0: number; h: number }[] = [];
   private rain?: LineSegments;
   private snow?: Points;
@@ -647,8 +659,20 @@ export class HouseScene {
       hold.add(fan);
       parts.add(hold);
     } else if (t.kind === "charger") {
-      s.box(u - 0.14, u + 0.14, 0.95, 1.38, 0, 0.14, white);
-      s.box(u - 0.08, u + 0.08, 1.1, 1.24, 0.14, 0.15, c.car);
+      const linear = (x: Color) => x.clone().convertSRGBToLinear();
+      this.bolt = this.glow(c.car);
+      const box = buildCharger(
+        linear(c.charger),
+        linear(blend(rgb("#dfeaff"), c.car, 0.12)),
+        this.bolt,
+      );
+      box.applyMatrix4(
+        m
+          .clone()
+          .multiply(new Matrix4().makeTranslation(u, t.away, 0))
+          .scale(new Vector3(CHARGER_SIZE, CHARGER_SIZE, CHARGER_SIZE)),
+      );
+      parts.add(box);
     } else if (t.kind === "meter") {
       s.box(u - 0.16, u + 0.16, t.away, t.away + 0.4, 0, 0.14, blend(white, c.tint, 0.3));
     } else if (t.kind === "pole") {
@@ -832,7 +856,9 @@ export class HouseScene {
     g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
     g.setAttribute("ahead", new BufferAttribute(new Float32Array(next), 3));
     g.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2));
+    g.setAttribute("room", new BufferAttribute(new Float32Array(dots.length * 2).fill(99), 1));
     g.setIndex(index);
+    this.cables.push({ dots, room: g.getAttribute("room") as BufferAttribute });
     const material = this.shader(
       S.FLOW_VERT,
       S.FLOW_FRAG,
@@ -949,23 +975,46 @@ export class HouseScene {
     }
 
     if (charger) {
-      const box = this.on(charger.wall, [charger.at, 0.95, 0.1]);
+      const half = (CHARGER.height / 2) * CHARGER_SIZE;
+      const under = charger.away - half;
       const dir = Math.sign(charger.at - at) || 1;
-      this.wire(
-        [
+      let path: Vector3[];
+      if (charger.wall === side) {
+        const y = Math.min(1.16, charger.away);
+        path = [
           battery ? this.on(side, [at + dir * 0.42, 1.24, 0.22]) : hub.clone(),
-          this.on(side, [at + dir * 0.75, 1.16, 0.06]),
-          this.on(charger.wall, [charger.at - dir * 0.14, 1.16, 0.06]),
-        ],
-        c.car,
-        (l) => (l.carHere ? l.car : 0),
-      );
+          this.on(side, [at + dir * 0.75, y, 0.06]),
+          this.on(side, [charger.at - dir * CHARGER.width * 0.6, y, 0.06]),
+        ];
+        this.spots.car = this.on(side, [charger.at, charger.away + half, 0.1]);
+      } else {
+        // Around the house, at the foot of its walls
+        const { ahead, walls } = wallsBetween(house, side, at, charger.wall, charger.at);
+        const way = ahead ? 1 : -1;
+        const corner = (w: Wall) =>
+          this.on(w, [ahead ? wallLength(house, w) + 0.09 : -0.09, low, 0.09]);
+        path = [
+          battery ? this.on(side, [at + way * 0.42, low, 0.22]) : hub.clone(),
+          this.on(side, [at + way * 0.75, low, 0.09]),
+          ...walls.slice(0, -1).map(corner),
+          this.on(charger.wall, [charger.at, low, 0.09]),
+          this.on(charger.wall, [charger.at, under, 0.06]),
+        ];
+        const views: readonly Wall[] = VIEWS[this.o.view];
+        // Out of sight, its value points to the cable that leads there.
+        this.spots.car = views.includes(charger.wall)
+          ? this.on(charger.wall, [charger.at, charger.away + half, 0.1])
+          : corner(side);
+      }
+      this.wire(path, c.car, (l) => (l.carHere ? l.car : 0));
       if (car) {
+        this.spots.car = this.on(car.wall, [car.at + 0.3, 1.6, car.away + 0.95]);
         const before = this.scene.children.length;
         const port = this.on(car.wall, [car.at + 1.55, 0.86, car.away + 0.06]);
-        const mid = box.clone().lerp(port, 0.5);
+        const from = this.on(charger.wall, [charger.at, under, 0.1]);
+        const mid = from.clone().lerp(port, 0.5);
         mid.y = 0.2;
-        this.wire([this.on(charger.wall, [charger.at, 0.97, 0.1]), mid, port], c.car, (l) => l.car);
+        this.wire([from, mid, port], c.car, (l) => l.car);
         this.carParts.push(...this.scene.children.slice(before));
       }
     }
@@ -1145,6 +1194,12 @@ export class HouseScene {
     if (this.carParts[0] && this.carParts[0].visible !== l.carHere)
       this.renderer.shadowMap.needsUpdate = true;
     for (const p of this.carParts) p.visible = l.carHere;
+    if (this.bolt) {
+      const full =
+        l.car >= l.least ? 0.85 + 0.15 * Math.sin(this.time * 2.4) : l.plugged ? 0.6 : 0.3;
+      const u = this.bolt.uniforms.on;
+      u.value += (full - (u.value as number)) * (dt ? slow : 1);
+    }
     for (const f of this.fans) if (l.heatPump) f.rotation.z -= dt * 7;
     for (const b of this.bars) {
       const share = Math.max(0.02, (l.level ?? 50) / 100);
@@ -1253,12 +1308,47 @@ export class HouseScene {
         m.uniforms.aspect.value = aspect;
       }
 
+    this.bends();
+    const off = this.turn - Math.round(this.turn / (2 * Math.PI)) * 2 * Math.PI;
+    if (Math.abs(off) + Math.abs(this.tilt) > 0.02) {
+      this.o.onSpots(undefined);
+      return;
+    }
     const spots: Spots = {};
     for (const [k, v] of Object.entries(this.spots) as [Spot, Vector3][]) {
       p.copy(v).project(cam);
       spots[k] = { x: ((p.x + 1) / 2) * this.size.x, y: ((1 - p.y) / 2) * this.size.y };
     }
     this.o.onSpots(spots);
+  }
+
+  /**
+   * How far the glow of a cable can reach on each side, in pixels. On the inner side of a
+   * tight bend it stops at the middle of the bend, or the glow would lie there many times.
+   */
+  private bends(): void {
+    const p = new Vector3();
+    for (const { dots, room } of this.cables) {
+      const flat = dots.map((d) => {
+        p.copy(d).project(this.camera);
+        return [(p.x * this.size.x) / 2, (p.y * this.size.y) / 2];
+      });
+      for (let i = 1; i < flat.length - 1; i++) {
+        const ax = flat[i][0] - flat[i - 1][0];
+        const ay = flat[i][1] - flat[i - 1][1];
+        const bx = flat[i + 1][0] - flat[i][0];
+        const by = flat[i + 1][1] - flat[i][1];
+        const turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+        const radius =
+          (Math.hypot(ax, ay) + Math.hypot(bx, by)) / 2 / Math.max(1e-4, Math.abs(turn));
+        // Around a hairpin the outer side gets thin too, or it would spread like a fan.
+        const outer = radius > 8 ? 99 : 2 + radius * 2;
+        // The second corner of each pair lies to the left of the way.
+        room.setX(i * 2, turn < 0 ? radius : outer);
+        room.setX(i * 2 + 1, turn > 0 ? radius : outer);
+      }
+      room.needsUpdate = true;
+    }
   }
 
   dispose(): void {

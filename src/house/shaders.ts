@@ -114,17 +114,21 @@ void main() {
 /** A band that always faces the camera and is equally wide everywhere, in pixels. */
 export const FLOW_VERT = `
 attribute vec3 ahead;
+attribute float room;
 uniform vec2 size;
 uniform float wide;
 varying vec2 u;
+varying float v;
 void main() {
   u = uv;
+  // On the inner side of a bend there is less room for the glow
+  v = uv.y * min(wide, room);
   vec4 a = projectionMatrix * modelViewMatrix * vec4(position - ahead * 0.02, 1.0);
   vec4 b = projectionMatrix * modelViewMatrix * vec4(position + ahead * 0.02, 1.0);
   vec4 q = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   vec2 d = (b.xy / b.w - a.xy / a.w) * size;
   d = length(d) > 1e-5 ? normalize(d) : vec2(1.0, 0.0);
-  q.xy += vec2(-d.y, d.x) * uv.y * wide / size * 2.0 * q.w;
+  q.xy += vec2(-d.y, d.x) * v / size * 2.0 * q.w;
   // Slightly towards the camera, so the wall behind it does not cut the glow
   q.z -= 0.0003 * q.w;
   gl_Position = q;
@@ -132,17 +136,18 @@ void main() {
 
 export const FLOW_FRAG = `
 varying vec2 u;
+varying float v;
 uniform vec3 color;
 uniform float len, phase, on, gap, dir, wide;
 void main() {
   float x = dir > 0.0 ? u.x : len - u.x;
-  float v = abs(u.y) * wide;
+  float r = abs(v);
   float ends = smoothstep(0.0, 0.5, u.x) * smoothstep(0.0, 0.5, len - u.x);
   // Waves of light: a long soft tail and a round head
   float s = fract((x - phase) / gap);
   float wave = pow(s, 2.6) * smoothstep(1.0, 0.86, s);
-  float core = smoothstep(1.7, 0.7, v);
-  float fall = 1.0 - smoothstep(0.0, 1.0, v / wide);
+  float core = smoothstep(1.7, 0.7, r);
+  float fall = 1.0 - smoothstep(0.0, 1.0, r / wide);
   float halo = fall * fall * fall;
   float light = (0.3 + 1.25 * wave) * on;
   vec3 c = color * core * mix(0.22, 0.75, on);
