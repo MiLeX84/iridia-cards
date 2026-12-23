@@ -21,13 +21,19 @@ export class Solids {
   /** Places what is added next. */
   matrix = new Matrix4();
 
+  /** The lights of the scene work with linear colours. */
+  private paint(c: Color): void {
+    const l = c.clone().convertSRGBToLinear();
+    this.col.push(l.r, l.g, l.b);
+  }
+
   private face(points: Vector3[], colors: Color[]): void {
     const n = cross(points[0], points[1], points[2]);
     for (let i = 2; i < points.length; i++)
       for (const j of [0, i - 1, i]) {
         this.pos.push(...points[j].toArray());
         this.nor.push(n.x, n.y, n.z);
-        this.col.push(colors[j].r, colors[j].g, colors[j].b);
+        this.paint(colors[j]);
       }
   }
 
@@ -72,7 +78,7 @@ export class Solids {
     for (let i = 0; i < p.count; i++) {
       this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
       this.nor.push(n.getX(i), n.getY(i), n.getZ(i));
-      this.col.push(color.r, color.g, color.b);
+      this.paint(color);
     }
     g.dispose();
   }
@@ -120,21 +126,5 @@ export class Quads {
     for (const [k, { size, data }] of Object.entries(this.more))
       g.setAttribute(k, new BufferAttribute(new Float32Array(data), size));
     return g;
-  }
-}
-
-/** Collects the neon edges. */
-export class Edges {
-  pos: number[] = [];
-  col: number[] = [];
-  matrix = new Matrix4();
-
-  line(points: P3[], color: Color, closed = false): void {
-    const v = points.map((p) => new Vector3(...p).applyMatrix4(this.matrix));
-    if (closed) v.push(v[0]);
-    for (let i = 1; i < v.length; i++) {
-      this.pos.push(...v[i - 1].toArray(), ...v[i].toArray());
-      this.col.push(color.r, color.g, color.b, color.r, color.g, color.b);
-    }
   }
 }

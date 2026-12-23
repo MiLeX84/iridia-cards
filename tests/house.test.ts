@@ -11,6 +11,7 @@ import {
   type HouseConfig,
   type View,
 } from "../src/house/model";
+import { through } from "../src/house/car";
 import { fakeHass } from "./hass";
 
 const size: HouseConfig = { length: 11, depth: 7.5, wall_height: 2.6, roof_pitch: 38 };
@@ -125,5 +126,24 @@ describe("what the sensors say", () => {
     expect(isRunning(h.states["climate.busy"], undefined)).toBe(true);
     expect(isRunning(h.states["switch.off"], undefined)).toBe(false);
     expect(isRunning(h.states["sensor.gone"], undefined)).toBe(false);
+  });
+});
+
+describe("the curves of the car", () => {
+  it("go through their points and never swing past them", () => {
+    const points: [number, number][] = [
+      [0, 1],
+      [1, 1.1],
+      [1.2, 3],
+      [4, 3],
+      [5, 0],
+    ];
+    const f = through(points);
+    for (const [x, y] of points) expect(f(x)).toBeCloseTo(y);
+    for (let x = -1; x < 6; x += 0.05) {
+      expect(f(x)).toBeGreaterThanOrEqual(0);
+      expect(f(x)).toBeLessThanOrEqual(3 + 1e-9);
+    }
+    for (let x = 1.2; x < 4; x += 0.1) expect(f(x)).toBeCloseTo(3);
   });
 });

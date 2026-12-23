@@ -8,7 +8,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
-  CatmullRomCurve3,
   Color,
   ColorManagement,
   CylinderGeometry,
@@ -17,10 +16,20 @@ import {
   Group,
   HemisphereLight,
   LineSegments,
-  LinearSRGBColorSpace,
   Matrix4,
   Mesh,
-  MeshLambertMaterial,
+  MeshStandardMaterial,
+  MeshBasicMaterial,
+  BackSide,
+  CurvePath,
+  LineCurve3,
+  QuadraticBezierCurve3,
+  NeutralToneMapping,
+  PCFShadowMap,
+  PMREMGenerator,
+  ShadowMaterial,
+  SRGBColorSpace,
+  SphereGeometry,
   NormalBlending,
   PerspectiveCamera,
   PlaneGeometry,
@@ -28,8 +37,6 @@ import {
   RepeatWrapping,
   Scene,
   ShaderMaterial,
-  TorusGeometry,
-  TubeGeometry,
   Vector2,
   Vector3,
   Vector4,
@@ -37,10 +44,8 @@ import {
   type Material,
   type Object3D,
 } from "three";
-import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
-import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import { Edges, Quads, Solids, type P3 } from "./builder";
+import { Quads, Solids, type P3 } from "./builder";
+import { buildCar, CAR_LENGTH } from "./car";
 import {
   layPanels,
   VIEWS,
@@ -100,13 +105,13 @@ export interface SceneOptions {
   house: House;
   view: View;
   colors: Colors;
-  /** Hours of movement: false draws only when something changes. */
+  /** False draws only when something changes. */
   animate: boolean;
   /** Where the things are on the canvas, in pixels. */
   onSpots(spots: Spots): void;
 }
 
-/** Everything in the scene is plain sRGB. */
+/** The shaders here work in plain sRGB. What the lights fall on is linear, see `Solids`. */
 ColorManagement.enabled = false;
 
 const TILE = 0.32;
@@ -115,9 +120,13 @@ const rgb = (c: string) => new Color(c);
 const blend = (a: Color, b: Color, k: number) => a.clone().lerp(b, k);
 
 interface Flow {
-  materials: ShaderMaterial[];
+  material: ShaderMaterial;
   amount(l: Live): number;
+  /** These glide to their goal, so a new value never makes the light jump. */
+  on: number;
   speed: number;
+  phase: number;
+  dir: number;
 }
 
 export class HouseScene {
@@ -127,7 +136,6 @@ export class HouseScene {
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(FOV, 1, 0.5, 400);
   private readonly shaders: ShaderMaterial[] = [];
-  private readonly lines: LineMaterial[] = [];
   private readonly flows: Flow[] = [];
   private readonly spots: Partial<Record<Spot, Vector3>> = {};
   private readonly fitTo: Vector3[] = [];
@@ -154,6 +162,7 @@ export class HouseScene {
   private time = 0;
   private running = false;
   private seen = "";
+  private readonly buffer = new Vector2();
 
   constructor(canvas: HTMLCanvasElement, o: SceneOptions) {
     this.o = o;
@@ -162,7 +171,13 @@ export class HouseScene {
       Color
     >;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
-    this.renderer.outputColorSpace = LinearSRGBColorSpace;
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    // Nothing that throws a shadow moves, except when the car comes or goes.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.autoClear = false;
     this.build();
   }
@@ -225,23 +240,22 @@ export class HouseScene {
     const { length: L, depth: D, wall: W, ridge: H } = house;
 
     const solids = new Solids();
-    const edges = new Edges();
     const glass = new Quads();
     const pools = new Quads();
     const glassOf: number[] = [];
 
-    this.walls(solids, edges);
+    this.walls(solids);
     house.openings.forEach((o, i) => {
       const before = glass.count;
-      this.opening(o, solids, edges, glass, pools);
+      this.opening(o, solids, glass, pools);
       for (let k = before; k < glass.count; k++) glassOf.push(i);
     });
-    const roof = this.roof(solids, edges);
+    const roof = this.roof(solids);
     const panels = this.panels(solids);
     const things = new Group();
-    for (const t of house.things) this.thing(t, solids, edges, things);
+    for (const t of house.things) this.thing(t, solids, things);
 
-    const lit = new MeshLambertMaterial({ vertexColors: true });
+    const lit = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
     const body = new Group();
     body.add(new Mesh(solids.build(), lit), roof, things);
     const pane = this.shader(S.GLASS_VERT, S.GLASS_FRAG, {
@@ -255,9 +269,14 @@ export class HouseScene {
       this.level(openings, glassOf);
     }
     if (panels) body.add(panels);
-    for (const l of this.neon(edges)) body.add(l);
 
-    // The wet ground mirrors the house: the same things once more, upside down.
+    body.traverse((x) => {
+      const mesh = x as Mesh;
+      const lit = (mesh.material as MeshStandardMaterial | undefined)?.isMeshStandardMaterial;
+      mesh.castShadow = mesh.receiveShadow = !!lit;
+    });
+
+    // The smooth ground mirrors the house a little: the same things once more, upside down.
     const mirror = body.clone();
     mirror.scale.y = -1;
     this.collect(body, mirror);
@@ -285,8 +304,7 @@ export class HouseScene {
     this.weather();
 
     const reach = Math.max(L, D);
-    this.key.position.set(0, 1, 0);
-    this.scene.add(this.key, this.rim, this.sky);
+    this.lights(reach);
     for (const x of [-1, 1])
       for (const z of [-1, 1]) {
         this.fitTo.push(new Vector3((x * L) / 2, 0, (z * D) / 2));
@@ -312,11 +330,11 @@ export class HouseScene {
     this.levels.push({ attribute: g.getAttribute("level") as BufferAttribute, per: owner });
   }
 
-  private walls(s: Solids, e: Edges): void {
+  private walls(s: Solids): void {
     const c = this.c;
     const { length: L, depth: D, wall: W, ridge: H } = this.o.house;
-    const paint: [Color, Color] = [blend(c.wall, c.tint, 0.42), c.wall];
-    const plinth = blend(c.wall, c.tint, 0.78);
+    const paint: [Color, Color] = [blend(c.wall, c.tint, 0.12), c.wall];
+    const plinth = blend(c.wall, c.tint, 0.6);
     for (const w of ["front", "back"] as const) {
       s.matrix = this.wallMatrix(w);
       s.poly(
@@ -344,36 +362,9 @@ export class HouseScene {
       );
       s.box(0, D, 0, 0.16, 0, 0.03, plinth);
     }
-    e.matrix = new Matrix4();
-    const x = L / 2 + 0.03;
-    const z = D / 2 + 0.03;
-    const cool = c.home;
-    e.line(
-      [
-        [-x, 0.02, -z],
-        [x, 0.02, -z],
-        [x, 0.02, z],
-        [-x, 0.02, z],
-      ],
-      cool,
-      true,
-    );
-    for (const [sx, sz] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ])
-      e.line(
-        [
-          [sx * x, 0, sz * z],
-          [sx * x, W, sz * z],
-        ],
-        cool,
-      );
   }
 
-  private opening(o: Opening, s: Solids, e: Edges, glass: Quads, pools: Quads): void {
+  private opening(o: Opening, s: Solids, glass: Quads, pools: Quads): void {
     const c = this.c;
     const { house } = this.o;
     // Openings that lie in a bay move out with it.
@@ -383,23 +374,13 @@ export class HouseScene {
     );
     const n = o.kind !== "bay" && bay ? bay.out : 0;
     const m = this.wallMatrix(o.wall);
-    s.matrix = e.matrix = glass.matrix = pools.matrix = m;
+    s.matrix = glass.matrix = pools.matrix = m;
     const x0 = o.at - o.width / 2;
     const x1 = o.at + o.width / 2;
     const y0 = o.sill;
     const y1 = o.sill + o.height;
     if (o.kind === "bay") {
-      s.box(x0, x1, y0, y1, 0, o.out, [blend(c.bay, c.tint, 0.4), c.bay]);
-      e.line(
-        [
-          [x0, y0, o.out],
-          [x1, y0, o.out],
-          [x1, y1, o.out],
-          [x0, y1, o.out],
-        ],
-        c.home,
-        true,
-      );
+      s.box(x0, x1, y0, y1, 0, o.out, [blend(c.bay, c.tint, 0.12), c.bay]);
       return;
     }
     const frame = blend(rgb("#1a1626"), c.tint, 0.3);
@@ -442,17 +423,6 @@ export class HouseScene {
         if (i) s.box(a - f, a, y0, y1, n, n + 0.08, frame);
       }
     }
-    const g = n + 0.1;
-    e.line(
-      [
-        [x0, y0, g],
-        [x1, y0, g],
-        [x1, y1, g],
-        [x0, y1, g],
-      ],
-      blend(c.lights, c.accent, 0.35),
-      true,
-    );
     const r = n + 0.12;
     const far = r + 1.1 + o.height * 0.75;
     const w = 0.35 + o.width * 0.25;
@@ -492,7 +462,7 @@ export class HouseScene {
     return (D / 2 + eave) / Math.cos(pitch) + thick * Math.tan(pitch);
   }
 
-  private roof(s: Solids, e: Edges): Mesh {
+  private roof(s: Solids): Mesh {
     const c = this.c;
     const { length: L } = this.o.house;
     const { verge, thick } = this.over;
@@ -501,7 +471,7 @@ export class HouseScene {
     const black = blend(rgb("#07050f"), c.tint, 0.35);
     for (const side of ["front", "back"] as const) {
       const m = this.slopeMatrix(side);
-      tiles.matrix = s.matrix = e.matrix = m;
+      tiles.matrix = s.matrix = m;
       const a = -verge;
       const b = L + verge;
       tiles.add([
@@ -548,22 +518,12 @@ export class HouseScene {
         black,
       );
       s.box(a, b, -0.1, 0.02, -thick * 0.8, 0.0, black);
-      e.line(
-        [
-          [a, 0, 0.02],
-          [b, 0, 0.02],
-          [b, S_, 0.02],
-          [a, S_, 0.02],
-        ],
-        c.accent,
-        true,
-      );
     }
     const g = tiles.build();
     const uv = g.getAttribute("uv") as BufferAttribute;
     for (let i = 0; i < uv.count; i++)
       uv.setXY(i, (uv.getX(i) * (L + 2 * verge)) / (TILE * 4), (uv.getY(i) * S_) / (TILE * 4));
-    return new Mesh(g, new MeshLambertMaterial({ map: this.tileTexture() }));
+    return new Mesh(g, new MeshStandardMaterial({ map: this.tileTexture(), roughness: 0.62 }));
   }
 
   private tileTexture(): CanvasTexture {
@@ -581,7 +541,7 @@ export class HouseScene {
         const g = x.createLinearGradient(0, r * step, 0, (r + 1) * step);
         g.addColorStop(0, `#${col.clone().multiplyScalar(0.72).getHexString()}`);
         g.addColorStop(0.86, `#${col.clone().multiplyScalar(1.12).getHexString()}`);
-        g.addColorStop(0.9, `#${blend(col, this.c.accent, 0.22).getHexString()}`);
+        g.addColorStop(0.9, `#${blend(col, this.c.accent, 0.1).getHexString()}`);
         g.addColorStop(1, `#${col.clone().multiplyScalar(0.3).getHexString()}`);
         x.fillStyle = g;
         x.fillRect(at, r * step, step - 1.5, step);
@@ -590,6 +550,7 @@ export class HouseScene {
       }
     const t = new CanvasTexture(canvas);
     t.wrapS = t.wrapT = RepeatWrapping;
+    t.colorSpace = SRGBColorSpace;
     t.anisotropy = 8;
     return t;
   }
@@ -641,38 +602,12 @@ export class HouseScene {
     return this.o.house.things.find((t) => t.kind === kind);
   }
 
-  private thing(t: Thing, s: Solids, e: Edges, parts: Group): void {
+  private thing(t: Thing, s: Solids, parts: Group): void {
     const c = this.c;
     const m = this.wallMatrix(t.wall);
-    s.matrix = e.matrix = m;
+    s.matrix = m;
     const white = blend(rgb("#e9e4f7"), c.tint, 0.12);
     const u = t.at;
-    const outline = (x0: number, x1: number, y0: number, y1: number, z: number, col: Color) => {
-      e.line(
-        [
-          [x0, y0, z],
-          [x1, y0, z],
-          [x1, y1, z],
-          [x0, y1, z],
-        ],
-        col,
-        true,
-      );
-      e.line(
-        [
-          [x0, y1, 0],
-          [x0, y1, z],
-        ],
-        col,
-      );
-      e.line(
-        [
-          [x1, y1, 0],
-          [x1, y1, z],
-        ],
-        col,
-      );
-    };
     if (t.kind === "battery") {
       const w = 0.42;
       const each = 0.29;
@@ -680,7 +615,6 @@ export class HouseScene {
         s.box(u - w, u + w, 0.06 + i * each, 0.04 + (i + 1) * each, 0.05, 0.42, white);
       const top = 0.06 + 4 * each;
       s.box(u - w, u + w, top, top + 0.44, 0.05, 0.42, blend(white, c.tint, 0.18));
-      outline(u - w, u + w, 0.06, top + 0.44, 0.43, c.battery);
       s.box(u - 0.07, u + 0.07, 0.12, top - 0.04, 0.42, 0.435, rgb("#0b0716"));
       const bar = new Mesh(new BoxGeometry(0.1, 1, 0.02), this.glow(c.battery));
       const at = this.on(t.wall, [u, 0, 0.445]);
@@ -694,13 +628,15 @@ export class HouseScene {
     } else if (t.kind === "heat_pump") {
       const w = 0.5;
       s.box(u - w, u + w, 0.1, 0.95, 0.15, 0.5, white);
-      outline(u - w, u + w, 0.1, 0.95, 0.51, c.home);
       const ring = new CylinderGeometry(0.34, 0.34, 0.02, 28);
       const face = new Matrix4().makeRotationX(Math.PI / 2);
       s.add(ring, face.setPosition(u - 0.1, 0.52, 0.5), rgb("#120c20"));
       const fan = new Group();
       for (let i = 0; i < 3; i++) {
-        const blade = new Mesh(new BoxGeometry(0.07, 0.56, 0.012), this.glow(c.home));
+        const blade = new Mesh(
+          new BoxGeometry(0.08, 0.58, 0.012),
+          new MeshStandardMaterial({ color: 0x55506a, roughness: 0.5 }),
+        );
         blade.rotation.z = (i * Math.PI) / 3;
         fan.add(blade);
       }
@@ -712,11 +648,9 @@ export class HouseScene {
       parts.add(hold);
     } else if (t.kind === "charger") {
       s.box(u - 0.14, u + 0.14, 0.95, 1.38, 0, 0.14, white);
-      outline(u - 0.14, u + 0.14, 0.95, 1.38, 0.15, c.car);
       s.box(u - 0.08, u + 0.08, 1.1, 1.24, 0.14, 0.15, c.car);
     } else if (t.kind === "meter") {
       s.box(u - 0.16, u + 0.16, t.away, t.away + 0.4, 0, 0.14, blend(white, c.tint, 0.3));
-      outline(u - 0.16, u + 0.16, t.away, t.away + 0.4, 0.15, c.grid);
     } else if (t.kind === "pole") {
       const wood = blend(rgb("#3a2a4d"), c.tint, 0.3);
       const h = this.poleHeight;
@@ -726,14 +660,6 @@ export class HouseScene {
         wood,
       );
       s.box(u - 0.75, u + 0.75, h - 0.55, h - 0.42, t.away - 0.06, t.away + 0.06, wood);
-      for (const k of [-1, 1])
-        e.line(
-          [
-            [u - 0.75, h - 0.42, t.away + k * 0.07],
-            [u + 0.75, h - 0.42, t.away + k * 0.07],
-          ],
-          c.grid,
-        );
       for (const x of [-0.65, 0, 0.65])
         s.box(u + x - 0.04, u + x + 0.04, h - 0.42, h - 0.24, t.away - 0.04, t.away + 0.04, c.grid);
       this.spots.grid = this.on(t.wall, [u, h, t.away]);
@@ -745,151 +671,18 @@ export class HouseScene {
     return Math.max(5.2, this.o.house.wall + 2.8);
   }
 
-  /** A small electric hatchback of 4.3 m, its nose at the left end seen from outside. */
+  /** Its nose is at the left end, seen from outside. */
   private car(t: Thing): Group {
     const c = this.c;
-    const s = new Solids();
-    const e = new Edges();
-    const black = blend(rgb("#08060f"), c.tint, 0.2);
-    // Slices from front to back: place, bottom, top, half width low, half width high
-    const slices: [number, number, number, number, number][] = [
-      [0, 0.34, 0.6, 0.62, 0.6],
-      [0.1, 0.24, 0.74, 0.8, 0.74],
-      [0.45, 0.2, 0.88, 0.9, 0.82],
-      [1.1, 0.2, 1.0, 0.91, 0.86],
-      [2.4, 0.2, 1.03, 0.91, 0.87],
-      [3.8, 0.2, 1.08, 0.91, 0.85],
-      [4.18, 0.28, 1.02, 0.86, 0.78],
-      [4.27, 0.38, 0.8, 0.78, 0.76],
-    ];
-    const cabin: [number, number, number, number, number][] = [
-      [1.0, 0.98, 0.99, 0.83, 0.8],
-      [1.95, 1.0, 1.5, 0.84, 0.62],
-      [2.5, 1.0, 1.57, 0.85, 0.64],
-      [3.6, 1.05, 1.47, 0.84, 0.6],
-      [4.12, 1.03, 1.06, 0.8, 0.74],
-    ];
-    const loft = (
-      list: [number, number, number, number, number][],
-      sides: Color,
-      tops: (i: number) => Color,
-    ) => {
-      list.slice(1).forEach((b, i) => {
-        const a = list[i];
-        for (const k of [1, -1]) {
-          const side: P3[] = [
-            [a[0], a[1], k * a[3]],
-            [b[0], b[1], k * b[3]],
-            [b[0], b[2], k * b[4]],
-            [a[0], a[2], k * a[4]],
-          ];
-          s.poly(k > 0 ? side : side.reverse(), sides);
-        }
-        s.poly(
-          [
-            [a[0], a[2], a[4]],
-            [b[0], b[2], b[4]],
-            [b[0], b[2], -b[4]],
-            [a[0], a[2], -a[4]],
-          ],
-          tops(i),
-        );
-      });
-      const [a] = list;
-      const z = list[list.length - 1];
-      s.poly(
-        [
-          [a[0], a[1], -a[3]],
-          [a[0], a[1], a[3]],
-          [a[0], a[2], a[4]],
-          [a[0], a[2], -a[4]],
-        ],
-        sides,
-      );
-      s.poly(
-        [
-          [z[0], z[1], z[3]],
-          [z[0], z[1], -z[3]],
-          [z[0], z[2], -z[4]],
-          [z[0], z[2], z[4]],
-        ],
-        sides,
-      );
-    };
-    loft(slices, c.paint, (i) => (i < 3 ? c.carTop : c.paint));
-    const pane = blend(blend(rgb("#120b26"), c.tint, 0.4), c.accent, 0.14);
-    loft(cabin, pane, (i) => (i === 0 || i === 3 ? pane : c.carTop));
-    // Pillars, so the windows read as windows
-    for (const k of [0.86, -0.86]) {
-      e.line(
-        [
-          [1.0, 0.99, k * 0.96],
-          [1.95, 1.5, k * 0.73],
-          [2.5, 1.57, k * 0.75],
-          [3.6, 1.47, k * 0.71],
-          [4.12, 1.06, k * 0.9],
-        ],
-        c.car,
-      );
-      e.line(
-        [
-          [0.45, 0.88, k * 0.97],
-          [1.1, 1.0, k * 1.01],
-          [3.8, 1.08, k],
-          [4.18, 1.02, k * 0.92],
-        ],
-        c.car,
-      );
-      e.line(
-        [
-          [0.45, 0.2, k * 1.05],
-          [3.9, 0.2, k * 1.06],
-        ],
-        c.car,
-      );
-    }
-    e.line(
-      [
-        [0.05, 0.66, 0.68],
-        [0.05, 0.66, -0.68],
-      ],
-      rgb("#f4f6ff"),
-    );
-    e.line(
-      [
-        [4.25, 0.92, 0.74],
-        [4.25, 0.92, -0.74],
-      ],
-      rgb("#ff4d6d"),
-    );
-    for (const x of [0.8, 3.45])
-      for (const k of [1, -1]) {
-        const turn = new Matrix4().makeRotationX(Math.PI / 2);
-        s.add(
-          new CylinderGeometry(0.35, 0.35, 0.24, 24),
-          turn.clone().setPosition(x, 0.35, k * 0.82),
-          black,
-        );
-        s.add(
-          new CylinderGeometry(0.23, 0.23, 0.26, 7),
-          turn.clone().setPosition(x, 0.35, k * 0.82),
-          blend(black, rgb("#cfc6ea"), 0.45),
-        );
-        s.add(
-          new TorusGeometry(0.27, 0.014, 6, 28),
-          new Matrix4().setPosition(x, 0.35, k * 0.95),
-          c.car,
-        );
-      }
-    const g = new Group();
-    g.add(new Mesh(s.build(), new MeshLambertMaterial({ vertexColors: true })), ...this.neon(e));
+    const linear = (x: Color) => x.clone().convertSRGBToLinear();
+    const g = buildCar(linear(c.paint), linear(c.carTop), rgb("#ffffff"));
     g.applyMatrix4(
       this.wallMatrix(t.wall).multiply(
-        new Matrix4().makeTranslation(t.at - 2.13, 0, t.away + 0.95),
+        new Matrix4().makeTranslation(t.at - CAR_LENGTH / 2, 0, t.away + 0.95),
       ),
     );
     g.name = "car";
-    this.spots.car = this.on(t.wall, [t.at + 0.3, 1.62, t.away + 0.95]);
+    this.spots.car = this.on(t.wall, [t.at + 0.3, 1.6, t.away + 0.95]);
     for (const x of [-2.2, 2.2]) this.fitTo.push(this.on(t.wall, [t.at + x, 0, t.away + 1.9]));
     return g;
   }
@@ -902,117 +695,161 @@ export class HouseScene {
     );
   }
 
-  /** The edges, crisp and with a soft halo. */
-  private neon(e: Edges): LineSegments2[] {
-    if (!e.pos.length) return [];
-    const g = new LineSegmentsGeometry();
-    g.setPositions(e.pos);
-    g.setColors(e.col);
-    return [
-      [1.7, 1, false],
-      [4, 0.1, true],
-      [7.5, 0.06, true],
-      [12, 0.035, true],
-    ].map(([linewidth, opacity, halo]) => {
-      const m = new LineMaterial({
-        linewidth: linewidth as number,
-        opacity: opacity as number,
-        vertexColors: true,
-        transparent: !!halo,
-        depthWrite: !halo,
-        blending: halo ? AdditiveBlending : NormalBlending,
-      });
-      this.lines.push(m);
-      const l = new LineSegments2(g, m);
-      if (halo) l.renderOrder = 4;
-      return l;
-    });
+  /** One soft main light with shadows, a coloured light from behind, and reflections of a studio. */
+  private lights(reach: number): void {
+    const c = this.c;
+    const { back, toGable } = this.origin;
+    const from = (turn: number, height: number) => {
+      const a = (back ? Math.PI : 0) + toGable * turn;
+      return new Vector3(Math.sin(a), height, Math.cos(a)).normalize().multiplyScalar(reach * 1.6);
+    };
+    this.key.position.copy(from(-0.35, 0.95));
+    this.rim.position.copy(from(2.3, 0.5));
+    const s = this.key.shadow;
+    s.mapSize.set(2048, 2048);
+    s.radius = 4;
+    s.bias = -0.0012;
+    s.normalBias = 0.05;
+    const w = reach * 0.85;
+    Object.assign(s.camera, { left: -w, right: w, top: w, bottom: -w, near: 0.5, far: reach * 4 });
+    this.key.castShadow = true;
+    this.scene.add(this.key, this.rim, this.sky);
+
+    const studio = new Scene();
+    const box = (color: Color, at: P3, size: P3) => {
+      const m = new Mesh(new BoxGeometry(...size), new MeshBasicMaterial({ color }));
+      m.position.set(...at);
+      m.lookAt(0, 0, 0);
+      studio.add(m);
+    };
+    studio.add(
+      new Mesh(
+        new SphereGeometry(30, 24, 16),
+        new MeshBasicMaterial({ color: blend(c.tint, rgb("#8f8ba6"), 0.35), side: BackSide }),
+      ),
+    );
+    const white = rgb("#ffffff").multiplyScalar(5);
+    box(white, [0, 14, 0], [16, 4, 0.1]);
+    box(blend(c.accent, white, 0.3).multiplyScalar(2), [-16, 5, -8], [10, 3, 0.1]);
+    box(blend(c.home, white, 0.3).multiplyScalar(2), [16, 6, 8], [8, 3, 0.1]);
+    const make = new PMREMGenerator(this.renderer);
+    this.scene.environment = make.fromScene(studio, 0.07).texture;
+    make.dispose();
   }
 
   private background(): void {
     const c = this.c;
-    const top = blend(rgb("#04020c"), c.tint, 0.42);
+    const low = blend(rgb("#05030d"), c.tint, 0.72);
+    const uniforms = {
+      top: blend(rgb("#05030d"), c.tint, 0.4),
+      low,
+      glow: blend(blend(c.home, c.accent, 0.35), c.tint, 0.5),
+      warm: blend(blend(c.accent, c.solar, 0.35), c.tint, 0.3),
+      night: 0,
+      cloud: 0,
+      horizon: 0,
+      aspect: 1,
+    };
     const sky = new Mesh(
       new PlaneGeometry(2, 2),
-      this.shader(
-        S.SKY_VERT,
-        S.SKY_FRAG,
-        {
-          aspect: 1,
-          horizon: 0,
-          night: 0,
-          cloud: 0,
-          time: 0,
-          yaw: 0,
-          sunX: 0,
-          sunR: 0.4,
-          top,
-          mid: blend(c.tint, c.accent, 0.24),
-          glow: blend(blend(c.accent, c.home, 0.3), c.tint, 0.38),
-          sunA: blend(c.solar, rgb("#ffe98a"), 0.45),
-          sunB: c.accent,
-          moon: blend(c.battery, rgb("#ffffff"), 0.35),
-          line: c.accent,
-        },
-        { depthTest: false, depthWrite: false },
-      ),
+      this.shader(S.SKY_VERT, S.SKY_FRAG, uniforms, { depthTest: false, depthWrite: false }),
     );
     sky.frustumCulled = false;
     sky.renderOrder = -10;
     const { length: L, depth: D } = this.o.house;
+    const plane = () => new PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2);
     const ground = new Mesh(
-      new PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2),
+      plane(),
       this.shader(
         S.GROUND_VERT,
         S.GROUND_FRAG,
         {
-          base: blend(rgb("#05030d"), c.tint, 0.42),
-          line: blend(c.accent, c.home, 0.4),
-          glow: blend(blend(c.accent, c.home, 0.3), c.tint, 0.38),
-          eye: new Vector3(),
+          ...uniforms,
+          size: new Vector2(1, 1),
           half_: new Vector2(L / 2, D / 2),
-          wet: 1,
-          night: 0,
-          reach: Math.max(L, D) * 4,
+          reach: Math.max(L, D),
         },
         { transparent: true },
       ),
     );
     ground.renderOrder = 1;
-    this.scene.add(sky, ground);
+    const shade = new Mesh(
+      new PlaneGeometry(1, 1).rotateX(-Math.PI / 2).scale(L * 5, 1, L * 5),
+      new ShadowMaterial({ color: 0x02000a, opacity: 0.5 }),
+    );
+    shade.position.y = 0.012;
+    shade.receiveShadow = true;
+    shade.renderOrder = 2;
+    this.scene.add(sky, ground, shade);
+  }
+
+  /** Where the first view is taken from. */
+  private get origin() {
+    const [a, b] = VIEWS[this.o.view];
+    const back = a === "back" || b === "back";
+    const right = a === "right" || b === "right";
+    return { back, toGable: back === right ? -1 : 1 };
   }
 
   // ── Power lines ──────────────────────────────────────────────────────────
 
-  private wire(
-    points: Vector3[],
-    color: Color,
-    amount: Flow["amount"],
-    tension = 0.04,
-    r = 0.028,
-  ): void {
-    const curve = new CatmullRomCurve3(points, false, "catmullrom", tension);
-    const len = curve.getLength();
-    const make = (halo: number, radius: number) =>
-      new Mesh(
-        new TubeGeometry(curve, Math.min(220, Math.ceil(len * 14)), radius, halo ? 10 : 6),
-        this.shader(
-          S.FLOW_VERT,
-          S.FLOW_FRAG,
-          { color, len, time: 0, speed: 1, on: 0, halo, dir: 1 },
-          halo
-            ? { transparent: true, depthWrite: false, blending: AdditiveBlending }
-            : { side: DoubleSide },
-        ),
-      );
-    const meshes = [make(0, r), make(1, r * 5.5)];
-    meshes[1].renderOrder = 5;
-    this.scene.add(...meshes);
-    this.flows.push({
-      materials: meshes.map((m) => m.material as ShaderMaterial),
-      amount,
-      speed: 0,
+  /** A cable with light that runs through it. The corners are rounded. */
+  private wire(points: Vector3[], color: Color, amount: Flow["amount"], bend = 0.28): void {
+    const path = new CurvePath<Vector3>();
+    let from = points[0];
+    for (let i = 1; i < points.length - 1; i++) {
+      const at = points[i];
+      const a = points[i - 1].clone().sub(at);
+      const b = points[i + 1].clone().sub(at);
+      const r = Math.min(bend, a.length() / 2, b.length() / 2);
+      const p = at.clone().addScaledVector(a.normalize(), r);
+      const q = at.clone().addScaledVector(b.normalize(), r);
+      if (from.distanceTo(p) > 1e-3) path.add(new LineCurve3(from, p));
+      path.add(new QuadraticBezierCurve3(p, at.clone(), q));
+      from = q;
+    }
+    path.add(new LineCurve3(from, points[points.length - 1]));
+    const len = path.getLength();
+    const n = Math.min(260, Math.max(12, Math.ceil(len * 16)));
+    const dots = path.getSpacedPoints(n);
+    const pos: number[] = [];
+    const next: number[] = [];
+    const uv: number[] = [];
+    const index: number[] = [];
+    dots.forEach((p, i) => {
+      const ahead = dots[Math.min(n, i + 1)]
+        .clone()
+        .sub(dots[Math.max(0, i - 1)])
+        .normalize();
+      for (const side of [-1, 1]) {
+        pos.push(...p.toArray());
+        next.push(...ahead.toArray());
+        uv.push((i / n) * len, side);
+      }
+      if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
     });
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute("ahead", new BufferAttribute(new Float32Array(next), 3));
+    g.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2));
+    g.setIndex(index);
+    const material = this.shader(
+      S.FLOW_VERT,
+      S.FLOW_FRAG,
+      { color, len, phase: 0, on: 0, gap: 3, dir: 1, wide: 0.1, size: new Vector2(1, 1) },
+      {
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        premultipliedAlpha: true,
+        blending: NormalBlending,
+      },
+    );
+    const mesh = new Mesh(g, material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 5;
+    this.scene.add(mesh);
+    this.flows.push({ material, amount, on: 0, speed: 0.6, phase: 0, dir: 1 });
   }
 
   private wires(): void {
@@ -1031,7 +868,7 @@ export class HouseScene {
     const side = any?.wall ?? gable;
     const at = battery?.at ?? meter?.at ?? wallLength(house, side) / 2;
     const z = battery ? 0.46 : 0.17;
-    const hubY = battery ? 1.42 : (meter?.away ?? 1.5) - 0.02;
+    const hubY = battery ? 1.5 : (meter?.away ?? 1.5) - 0.02;
     const hub = this.on(side, [at, hubY, z]);
 
     // From the panels over the edge of the roof and down the wall
@@ -1047,11 +884,7 @@ export class HouseScene {
       const outward = x === 0 ? -1 : 1;
       const edge = x + outward * (this.over.verge + 0.06);
       const y = s * 0.42;
-      const points = [
-        onRoof(L / 2, y, 0.2),
-        onRoof(x - outward * 0.5, y, 0.2),
-        onRoof(edge, y, 0.16),
-      ];
+      const points = [onRoof(x - outward * 0.9, y, 0.17), onRoof(edge, y, 0.16)];
       if (side === "left" || side === "right") {
         const p = onRoof(edge, y, -0.1);
         local.copy(p).applyMatrix4(wm.clone().invert());
@@ -1061,7 +894,8 @@ export class HouseScene {
           this.on(side, [at, W * 0.82, 0.1]),
         );
       } else points.push(this.on(side, [at, W * 0.8, 0.1]));
-      points.push(this.on(side, [at, hubY + 0.5, 0.3]), hub);
+      if (battery) points.push(this.on(side, [at, 1.95, 0.1]), this.on(side, [at, 1.66, 0.24]));
+      else points.push(hub);
       this.wire(points, c.solar, (l) => l.solar);
     }
 
@@ -1071,29 +905,17 @@ export class HouseScene {
       .sort((a, b) => Math.abs(a.at - L * 0.45) - Math.abs(b.at - L * 0.45))[0];
     const u = door ? door.at + door.width / 2 + 0.3 : L / 2;
     const fromLeft = VIEWS[this.o.view][0] === long;
-    const corner = fromLeft ? L : 0;
-    const end = this.on(long, [u, 1.15, 0.05]);
-    const path = [hub.clone()];
+    // On the side of the battery that is nearest to the corner
+    const away = fromLeft ? -1 : 1;
+    const low = 0.2;
+    const path = [battery ? this.on(side, [at + away * 0.42, low, 0.22]) : hub.clone()];
     if (side === gable) {
-      const low = 0.3;
-      const first = fromLeft ? -0.12 : wallLength(house, gable) + 0.12;
-      path.push(
-        this.on(side, [at + (first < 0 ? -0.55 : 0.55), hubY, 0.3]),
-        this.on(side, [at + (first < 0 ? -0.55 : 0.55), low, 0.12]),
-        this.on(side, [first, low, 0.12]),
-      );
+      const first = fromLeft ? -0.09 : wallLength(house, gable) + 0.09;
+      path.push(this.on(side, [first, low, 0.09]));
     }
-    path.push(
-      this.on(long, [corner + (corner ? -0.3 : 0.3), 0.3, 0.12]),
-      this.on(long, [u, 0.3, 0.12]),
-      end,
-    );
+    path.push(this.on(long, [u, low, 0.09]));
     this.wire(path, c.home, (l) => l.home);
-    const box = new Mesh(new BoxGeometry(0.26, 0.34, 0.1), this.glow(blend(c.home, c.tint, 0.25)));
-    box.applyMatrix4(new Matrix4().extractRotation(this.wallMatrix(long)));
-    box.position.copy(end);
-    this.scene.add(box);
-    this.spots.home = this.on(long, [u, 1.15, 0.05]);
+    this.spots.home = this.on(long, [u + (fromLeft ? 0.6 : -0.6), low, 0.09]);
 
     if (meter) {
       const m = this.on(meter.wall, [meter.at, meter.away + 0.4, 0.1]);
@@ -1101,9 +923,8 @@ export class HouseScene {
         this.wire(
           [
             this.on(meter.wall, [meter.at, meter.away, 0.14]),
-            this.on(meter.wall, [meter.at, 1.75, 0.14]),
-            this.on(side, [at + Math.sign(meter.at - at) * 0.2, 1.75, 0.2]),
-            hub,
+            this.on(meter.wall, [meter.at, 1.5, 0.08]),
+            this.on(side, [at + (Math.sign(meter.at - at) || 1) * 0.42, 1.5, 0.22]),
           ],
           c.grid,
           (l) => l.grid,
@@ -1111,19 +932,19 @@ export class HouseScene {
       if (pole) {
         const top = this.on(pole.wall, [pole.at, this.poleHeight - 0.24, pole.away]);
         const sag = (a: Vector3, b: Vector3, by: number) =>
-          [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => {
+          Array.from({ length: 17 }, (_, i) => i / 16).map((k) => {
             const p = a.clone().lerp(b, k);
             p.y -= by * 4 * k * (1 - k);
             return p;
           });
-        this.wire(sag(top, m, 0.45), c.grid, (l) => l.grid, 0.5);
+        this.wire(sag(top, m, 0.45), c.grid, (l) => l.grid);
         // On to the next pole, out of the picture
         const away = this.on(pole.wall, [
           pole.at + (fromLeft ? 26 : -26),
           this.poleHeight + 0.4,
           pole.away + 16,
         ]);
-        this.wire(sag(away, top, 1.4), c.grid, (l) => l.grid, 0.5, 0.02);
+        this.wire(sag(away, top, 1.4), c.grid, (l) => l.grid);
       }
     }
 
@@ -1132,12 +953,9 @@ export class HouseScene {
       const dir = Math.sign(charger.at - at) || 1;
       this.wire(
         [
-          hub.clone(),
-          this.on(side, [at + dir * 0.5, hubY - 0.1, 0.3]),
-          this.on(side, [at + dir * 0.55, 0.2, 0.62]),
-          this.on(charger.wall, [charger.at - dir * 0.2, 0.2, 0.62]),
-          this.on(charger.wall, [charger.at, 0.5, 0.12]),
-          box,
+          battery ? this.on(side, [at + dir * 0.42, 1.24, 0.22]) : hub.clone(),
+          this.on(side, [at + dir * 0.75, 1.16, 0.06]),
+          this.on(charger.wall, [charger.at - dir * 0.14, 1.16, 0.06]),
         ],
         c.car,
         (l) => (l.carHere ? l.car : 0),
@@ -1146,13 +964,8 @@ export class HouseScene {
         const before = this.scene.children.length;
         const port = this.on(car.wall, [car.at + 1.55, 0.86, car.away + 0.06]);
         const mid = box.clone().lerp(port, 0.5);
-        mid.y = 0.12;
-        this.wire(
-          [this.on(charger.wall, [charger.at, 1.0, 0.16]), mid, port],
-          c.car,
-          (l) => l.car,
-          0.5,
-        );
+        mid.y = 0.2;
+        this.wire([this.on(charger.wall, [charger.at, 0.97, 0.1]), mid, port], c.car, (l) => l.car);
         this.carParts.push(...this.scene.children.slice(before));
       }
     }
@@ -1227,7 +1040,6 @@ export class HouseScene {
     this.size.set(width, height);
     this.renderer.setPixelRatio(Math.min(ratio, 2));
     this.renderer.setSize(width, height, false);
-    for (const l of this.lines) l.resolution.set(width, height);
     this.seen = "";
     this.draw();
   }
@@ -1266,9 +1078,8 @@ export class HouseScene {
   private tick = (now: number): void => {
     this.raf = 0;
     if (!this.running || !this.live) return;
-    // Thirty frames a second look smooth here and spare the battery of a phone.
-    const quiet = !this.busy();
-    const wait = quiet ? 95 : 30;
+    // Smooth while something moves, and hardly any work when nothing does.
+    const wait = this.busy() ? 12 : 95;
     if (this.last && now - this.last < wait) {
       this.raf = requestAnimationFrame(this.tick);
       return;
@@ -1312,18 +1123,27 @@ export class HouseScene {
       if (u.night) u.night.value = this.night;
       if (u.cloud) u.cloud.value = this.cloud;
       if (u.power) u.power.value = l.solar < l.least ? 0 : Math.min(1, l.solar / 6000);
-      if (u.eye) (u.eye.value as Vector3).copy(this.camera.position);
     }
     for (const f of this.flows) {
       const w = f.amount(l);
-      const on = Math.abs(w) >= l.least;
-      const goal = on ? 0.35 + 1.1 * Math.min(1, Math.sqrt(Math.abs(w) / 7000)) : 0;
-      for (const m of f.materials) {
-        m.uniforms.on.value = on ? 1 : 0;
-        m.uniforms.dir.value = w < 0 ? -1 : 1;
-        m.uniforms.speed.value = goal;
-      }
+      const goal = Math.abs(w) >= l.least ? 1 : 0;
+      const power = Math.min(1, Math.sqrt(Math.abs(w) / 7000));
+      const k = this.o.animate && dt ? ease(1.8) : 1;
+      // To change direction the light first goes out.
+      const turned = goal && f.dir !== Math.sign(w);
+      f.on += ((turned ? 0 : goal) - f.on) * k;
+      if (turned && f.on < 0.05) f.dir = Math.sign(w);
+      if (goal) f.speed += (0.7 + 1.5 * power - f.speed) * k;
+      f.phase += dt * f.speed;
+      const u = f.material.uniforms;
+      u.on.value = f.on;
+      u.dir.value = f.dir;
+      u.phase.value = f.phase;
+      u.wide.value = Math.max(7, Math.min(16, this.size.y * 0.024)) * (0.85 + 0.35 * power);
+      (u.size.value as Vector2).copy(this.size);
     }
+    if (this.carParts[0] && this.carParts[0].visible !== l.carHere)
+      this.renderer.shadowMap.needsUpdate = true;
     for (const p of this.carParts) p.visible = l.carHere;
     for (const f of this.fans) if (l.heatPump) f.rotation.z -= dt * 7;
     for (const b of this.bars) {
@@ -1346,13 +1166,15 @@ export class HouseScene {
     const n = this.night;
     const c = this.c;
     const white = rgb("#ffffff");
-    this.sky.color.copy(blend(blend(white, c.accent, 0.22), blend(c.home, c.accent, 0.3), n));
-    this.sky.groundColor.copy(blend(c.tint, c.accent, 0.45));
-    this.sky.intensity = (1.9 - 0.45 * n) * (1 - 0.12 * this.cloud);
-    this.key.color.copy(blend(blend(white, c.solar, 0.25), blend(c.battery, c.home, 0.5), n));
-    this.key.intensity = (1.7 - 0.7 * n) * (1 - 0.45 * this.cloud);
-    this.rim.color.copy(blend(c.accent, c.solar, 0.3 * (1 - n)));
-    this.rim.intensity = 1.5 - 0.6 * n;
+    const dim = 1 - 0.25 * this.cloud;
+    this.sky.color.copy(blend(blend(white, c.home, 0.12), blend(white, c.home, 0.6), n));
+    this.sky.groundColor.copy(blend(c.tint, c.accent, 0.3));
+    this.sky.intensity = (0.8 - 0.4 * n) * dim;
+    this.key.color.copy(blend(blend(white, c.solar, 0.28), blend(white, c.home, 0.4), n));
+    this.key.intensity = (2.3 - 1.7 * n) * dim;
+    this.rim.color.copy(blend(c.accent, white, 0.25));
+    this.rim.intensity = 0.8 - 0.2 * n;
+    this.scene.environmentIntensity = 0.65 - 0.4 * n;
     let changed = false;
     l.lamps.forEach((goal, i) => {
       const old = this.lamps[i] ?? 0;
@@ -1373,22 +1195,25 @@ export class HouseScene {
     const key = `${this.turn.toFixed(4)} ${this.tilt.toFixed(4)} ${this.size.x} ${this.size.y}`;
     if (key === this.seen) return;
     this.seen = key;
-    const { house, view } = this.o;
+    this.renderer.getDrawingBufferSize(this.buffer);
+    const { house } = this.o;
     const cam = this.camera;
     const aspect = this.size.x / this.size.y;
     cam.aspect = aspect;
     cam.updateProjectionMatrix();
-    const [a, b] = VIEWS[view];
-    const back = a === "back" || b === "back";
-    const right = a === "right" || b === "right";
-    const start = (back ? Math.PI : 0) + (back === right ? -1 : 1) * 0.66;
+    const { back, toGable } = this.origin;
+    const start = (back ? Math.PI : 0) + toGable * 0.66;
     const az = start + this.turn;
-    const el = 0.135 + this.tilt;
+    const el = 0.2 + this.tilt;
     const dir = new Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     const target = new Vector3(0, house.ridge * 0.42, 0);
     let dist = Math.max(house.length, house.depth) * 2;
     // Steps back until everything fits, and puts it in the middle.
-    const want = { x: 0.9, top: 0.44, low: this.size.x > 600 ? -0.66 : -0.78 };
+    const want = {
+      x: 0.9,
+      top: this.size.x > 600 ? 0.42 : 0.56,
+      low: this.size.x > 600 ? -0.66 : -0.76,
+    };
     const p = new Vector3();
     const place = () => {
       cam.position.copy(target).addScaledVector(dir, dist);
@@ -1420,27 +1245,12 @@ export class HouseScene {
     }
     place();
 
-    const toGable = back === right ? -1 : 1;
-    // Light comes from beside the camera, and the glow from behind the house.
-    this.key.position
-      .copy(dir)
-      .applyAxisAngle(new Vector3(0, 1, 0), 0.1 * toGable)
-      .setY(0.75);
-    this.rim.position
-      .copy(dir)
-      .negate()
-      .applyAxisAngle(new Vector3(0, 1, 0), 0.9 * toGable)
-      .setY(0.35);
-
     const far = p.copy(dir).setY(0).normalize().multiplyScalar(-1e4).setY(0).project(cam);
     for (const m of this.shaders)
       if (m.uniforms.horizon) {
+        (m.uniforms.size?.value as Vector2 | undefined)?.copy(this.buffer);
         m.uniforms.horizon.value = far.y;
         m.uniforms.aspect.value = aspect;
-        m.uniforms.yaw.value = this.turn;
-        m.uniforms.sunR.value = Math.min(0.32, aspect * 0.4);
-        m.uniforms.sunX.value =
-          aspect * 0.24 * (a === "front" || a === "back" ? 1 : -1) + Math.sin(this.turn) * 0.3;
       }
 
     const spots: Spots = {};
@@ -1461,6 +1271,7 @@ export class HouseScene {
         one?.dispose();
       }
     });
+    this.scene.environment?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
