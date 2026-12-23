@@ -325,6 +325,7 @@ export class IridiaRings extends IridiaCard<Config> {
         gap: 10px;
       }
       .line b {
+        flex: none;
         margin-inline-start: auto;
       }
       .bars i {
