@@ -474,6 +474,7 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 |---|---|---|---|
 | `height` | Height of the picture. Empty: fits the width. | number (px) |  |
 | `tolerance` | No flow below. | number (W) | `15` |
+| `solar_peak` | Solar power at full glow. The panels glow more the more they give. Empty: 400 W for each panel. | number (W) |  |
 | `solar_color` | Solar power. | colour |  |
 | `grid_color` | Grid power. | colour |  |
 | `battery_color` | Battery power. | colour |  |

@@ -56,6 +56,7 @@ interface Config extends BaseConfig, HouseConfig {
   show_car: boolean;
   falling: boolean;
   tolerance: number;
+  solar_peak?: number;
   view: View;
   height?: number;
   wall_color?: string;
@@ -256,6 +257,11 @@ export class IridiaHouse extends IridiaCard<Config> {
         help: "Empty: fits the width.",
       }),
       number("tolerance", "No flow below", 0, 1000, { unit: "W", default: 15, section: "look" }),
+      number("solar_peak", "Solar power at full glow", 500, 50000, {
+        unit: "W",
+        section: "look",
+        help: "The panels glow more the more they give. Empty: 400 W for each panel.",
+      }),
       paint("solar_color", "Solar power"),
       paint("grid_color", "Grid power"),
       paint("battery_color", "Battery power"),
@@ -450,6 +456,9 @@ export class IridiaHouse extends IridiaCard<Config> {
             animate: this.config.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches,
             font: getComputedStyle(this).fontFamily || "sans-serif",
             foot: this.config.labels ? 37 : 0,
+            peak:
+              this.config.solar_peak ||
+              Math.max(1000, 400 * this.house.panels.reduce((t, p) => t + p.count, 0)),
             onSpots: (spots) => {
               this.spots = spots;
               this.link();

@@ -124,6 +124,8 @@ export interface SceneOptions {
   font: string;
   /** Pixels to keep free below the house. */
   foot: number;
+  /** Watts of solar power at which the panels glow fully. */
+  peak: number;
   onSpots(spots: Spots): void;
 }
 
@@ -158,6 +160,9 @@ export class HouseScene {
   private readonly cables: { dots: Vector3[]; room: BufferAttribute }[] = [];
   private readonly signs: Partial<Record<Spot, SignMesh>> = {};
   private shown: Spots = {};
+  /** How strongly the panels glow, 0 to 1, and how far their waves have come. */
+  private sun = 0;
+  private glide = 0;
   private readonly fitTo: Vector3[] = [];
   private readonly key = new DirectionalLight(0xffffff, 1);
   private readonly rim = new DirectionalLight(0xffffff, 1);
@@ -620,9 +625,10 @@ export class HouseScene {
             [p.x + p.w, p.y + p.h, top],
             [p.x, p.y + p.h, top],
           ],
-          { seed, size: [p.w, p.h] },
+          { seed, size: [p.w, p.h], at: [p.x, p.y] },
         );
       }
+      this.aura(all, m);
       if (written || side !== house.panels[0].side) continue;
       // Over the middle of the panels
       written = true;
@@ -644,11 +650,84 @@ export class HouseScene {
         sun: c.solar,
         sky: blend(c.accent, c.home, 0.5),
         cell: blend(rgb("#04030b"), c.tint, 0.12),
+        tap: this.lead ? new Vector2(...this.lead.end) : new Vector2(house.length / 2, 0),
         power: 0,
+        phase: 0,
         time: 0,
-        night: 0,
       }),
     );
+  }
+
+  /** A soft light on the roof around the panels. */
+  private aura(all: ReturnType<typeof layPanels>, m: Matrix4): void {
+    const { verge } = this.over;
+    const L = this.o.house.length + 2 * verge;
+    const x0 = Math.min(...all.map((p) => p.x));
+    const x1 = Math.max(...all.map((p) => p.x + p.w));
+    const y0 = Math.min(...all.map((p) => p.y));
+    const y1 = Math.max(...all.map((p) => p.y + p.h));
+    const box = new Vector4((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2);
+    const g = new PlaneGeometry(L, this.slope).translate(L / 2 - verge, this.slope / 2, 0.012);
+    const mesh = new Mesh(
+      g,
+      this.shader(
+        S.AURA_VERT,
+        S.AURA_FRAG,
+        { sun: this.c.solar, box, power: 0, time: 0 },
+        { transparent: true, depthWrite: false },
+      ),
+    );
+    mesh.applyMatrix4(m);
+    mesh.renderOrder = 3;
+    this.scene.add(mesh);
+  }
+
+  /**
+   * The way of the solar cable over the roof: from above the inverter to the nearest panel.
+   * `over` and `end` lie on the slope, in metres along and up.
+   */
+  private get lead() {
+    const { house } = this.o;
+    const { side, at } = this.meet;
+    const { verge } = this.over;
+    const out = 0.04;
+    const gable = side === "left" || side === "right";
+    const wall = this.on(side, [at, 0, 0]);
+    const roof = gable ? (wall.z > 0 ? "front" : "back") : side;
+    const all = layPanels(
+      house.panels.filter((p) => p.side === roof),
+      house.length,
+      this.slope,
+    );
+    if (!all.length) return undefined;
+    const m = this.slopeMatrix(roof);
+    // Straight above the inverter, as (along, up the slope)
+    const base = new Vector3().setFromMatrixPosition(m);
+    const along = (wall.x - base.x) * (roof === "front" ? 1 : -1);
+    const up = Math.abs(wall.z - base.z) / Math.cos(house.pitch) - 0.05 * Math.tan(house.pitch);
+    const left = along < house.length / 2;
+    const over: [number, number] = gable
+      ? [left ? -verge - out : house.length + verge + out, up]
+      : [along, -0.1 - out];
+    // The nearest point of any panel, a little inside it
+    const near = all
+      .map((p): [number, number] => [
+        Math.min(Math.max(over[0], p.x + 0.03), p.x + p.w - 0.03),
+        Math.min(Math.max(over[1], p.y + 0.03), p.y + p.h - 0.03),
+      ])
+      .sort(
+        (a, b) =>
+          Math.hypot(a[0] - over[0], a[1] - over[1]) - Math.hypot(b[0] - over[0], b[1] - over[1]),
+      );
+    return { m, over, end: near[0] };
+  }
+
+  /** Where all cables come together: the inverter, or else the gateway or the charger. */
+  private get meet() {
+    const any = this.hub("battery") ?? this.hub("gateway") ?? this.hub("charger");
+    const gable = VIEWS[this.o.view].find((w) => w === "left" || w === "right")!;
+    const side = any?.wall ?? gable;
+    return { side, at: any?.at ?? wallLength(this.o.house, side) / 2 };
   }
 
   private hub(kind: ThingKind): Thing | undefined {
@@ -909,34 +988,27 @@ export class HouseScene {
   private wires(): void {
     const { house } = this.o;
     const c = this.c;
-    const { length: L, wall: W } = house;
+    const { length: L } = house;
     const battery = this.hub("battery");
     const gateway = this.hub("gateway");
     const charger = this.hub("charger");
     const car = this.hub("car");
     const long = VIEWS[this.o.view].find((w) => w === "front" || w === "back")!;
     const gable = VIEWS[this.o.view].find((w) => w === "left" || w === "right")!;
-    const any = battery ?? gateway ?? charger;
-    // Everything meets here: the inverter, or else the gateway.
-    const side = any?.wall ?? gable;
-    const at = battery?.at ?? gateway?.at ?? wallLength(house, side) / 2;
+    const { side, at } = this.meet;
     const z = battery ? 0.46 : 0.17;
     const hubY = battery ? 1.5 : (gateway?.away ?? 1.5) - 0.02;
     const hub = this.on(side, [at, hubY, z]);
 
-    // Out from under the roof and straight down to the inverter
-    if (house.panels.length) {
+    // Straight up from the inverter, past the edge of the roof, and over the tiles to the panels
+    const lead = this.lead;
+    if (lead) {
       const top = battery ? 1.66 : hubY;
-      const roof =
-        side === "front" || side === "back"
-          ? W
-          : W + Math.tan(house.pitch) * Math.min(at, house.depth - at);
-      if (roof > top + 0.1)
-        this.wire(
-          [this.on(side, [at, roof, 0.1]), this.on(side, [at, top, 0.1])],
-          c.solar,
-          (l) => l.solar,
-        );
+      const spot = (p: [number, number]) => new Vector3(p[0], p[1], 0.05).applyMatrix4(lead.m);
+      const over = spot(lead.over);
+      const path = [spot(lead.end), over, over.clone().setY(top)];
+      if (!battery) path.push(this.on(side, [at, top, 0.1]));
+      if (over.y > top + 0.1) this.wire(path, c.solar, (l) => l.solar, 0.05);
     }
 
     // Into the house, along the foot of the wall that is in view
@@ -1159,12 +1231,17 @@ export class HouseScene {
     this.light(l, dt ? slow : 0);
     this.aim();
 
+    // Weak winter sun should show too, so the light grows fast at first
+    const sun = l.solar < l.least ? 0 : Math.min(1, Math.sqrt(l.solar / this.o.peak));
+    this.sun += (sun - this.sun) * (this.o.animate && dt ? ease(1.8) : 1);
+    this.glide = (this.glide + dt * (0.1 + 0.26 * this.sun)) % 1;
     for (const m of this.shaders) {
       const u = m.uniforms;
       if (u.time) u.time.value = this.time;
       if (u.night) u.night.value = this.night;
       if (u.cloud) u.cloud.value = this.cloud;
-      if (u.power) u.power.value = l.solar < l.least ? 0 : Math.min(1, l.solar / 6000);
+      if (u.power) u.power.value = this.sun;
+      if (u.phase && u.tap) u.phase.value = this.glide;
     }
     for (const f of this.flows) {
       const w = f.amount(l);

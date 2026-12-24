@@ -76,19 +76,21 @@ void main() {
 
 export const PANEL_VERT = `
 attribute float seed;
-varying vec2 u; varying vec2 s; varying float r; varying vec3 n; varying vec3 e; varying vec3 w;
+attribute vec2 at;
+varying vec2 u; varying vec2 s; varying vec2 o; varying float r; varying vec3 n; varying vec3 e; varying vec3 w;
 attribute vec2 size;
 void main() {
-  u = uv; r = seed; s = size;
+  u = uv; r = seed; s = size; o = at;
   vec4 q = modelMatrix * vec4(position, 1.0);
   w = q.xyz; n = normalize(mat3(modelMatrix) * normal); e = cameraPosition - q.xyz;
   gl_Position = projectionMatrix * viewMatrix * q;
 }`;
 
 export const PANEL_FRAG = `
-varying vec2 u; varying vec2 s; varying float r; varying vec3 n; varying vec3 e; varying vec3 w;
+varying vec2 u; varying vec2 s; varying vec2 o; varying float r; varying vec3 n; varying vec3 e;
 uniform vec3 sun, sky, cell;
-uniform float power, time, night;
+uniform vec2 tap;
+uniform float power, phase, time;
 void main() {
   vec3 v = normalize(e);
   float f = pow(1.0 - abs(dot(v, n)), 3.0);
@@ -98,17 +100,45 @@ void main() {
   // Nearly black, with a faint reflection of the sky that differs a little per panel
   vec3 c = cell * (0.8 + 0.35 * r);
   c += sky * (0.03 + 0.34 * f + 0.09 * u.y * (0.6 + r * 0.8));
-  vec2 k = vec2(6.0, 10.0);
-  vec2 g = abs(fract(u * (s.x > s.y ? k.yx : k) - 0.5) - 0.5) / fwidth(u * (s.x > s.y ? k.yx : k));
-  c += sky * 0.10 * (1.0 - min(min(g.x, g.y), 1.0)) * smoothstep(0.05, 0.02, px);
-  // A band of light runs up over the roof while the sun gives power
-  float sweep = fract((w.x * 0.05 + w.y * 0.14) - time * (0.05 + power * 0.12));
-  float band = exp(-pow((sweep - 0.5) * 9.0, 2.0));
-  c += sun * band * (0.08 + 0.3 * power) * step(0.001, power);
-  c += sun * power * 0.10;
+  vec2 k = s.x > s.y ? vec2(10.0, 6.0) : vec2(6.0, 10.0);
+  vec2 g = abs(fract(u * k - 0.5) - 0.5) / fwidth(u * k);
+  float line = (1.0 - min(min(g.x, g.y), 1.0)) * smoothstep(0.05, 0.02, px);
   float rim = 1.0 - smoothstep(0.012, 0.012 + max(px, 0.01) * 1.4, min(edge.x, edge.y));
-  c = mix(c, mix(sky * 0.8, sun, min(1.0, power * 3.0)), rim * mix(0.25, 0.42, min(1.0, power * 3.0)));
+  c += sky * 0.10 * line;
+  // While the sun gives power, waves of light run over the roof to where the cable starts
+  float on = smoothstep(0.0, 0.12, power);
+  vec2 way = (o + m - tap) * vec2(1.0, 1.35);
+  float x = fract(length(way) / 4.6 + phase);
+  float wave = smoothstep(0.0, 0.16, x) * pow(1.0 - x, 2.2) * 1.5;
+  // Now and then a cell catches the light, more of them in strong sun
+  vec2 id = floor(u * k) + vec2(11.0, 17.0) * floor(r * 89.0 + 0.5);
+  float h = fract(dot(id, vec2(0.754877, 0.56984)));
+  h = fract(h * (h + 17.31) * 23.7);
+  float h2 = fract(h * 57.31);
+  float glint = pow(max(0.0, sin(time * (0.5 + h2) + h * 6.2832)), 18.0) * step(h2, 0.04 + 0.26 * power);
+  c += sun * on * 0.18 * power;
+  c += sun * on * wave * (0.05 + 0.40 * power);
+  c += sun * on * line * (0.02 + wave * (0.06 + 0.4 * power));
+  c += mix(sun, vec3(1.0), 0.08) * on * glint * (0.10 + 0.32 * power) * (1.0 - line);
+  c = mix(c, mix(sky * 0.8, sun * (0.8 + 0.6 * wave), on), rim * mix(0.25, 0.28 + 0.6 * power, on));
   gl_FragColor = vec4(c, 1.0);
+}`;
+
+/** The light that the panels throw on the roof around them. */
+export const AURA_VERT = `
+varying vec2 p;
+void main() { p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+
+export const AURA_FRAG = `
+varying vec2 p;
+uniform vec3 sun;
+uniform vec4 box;
+uniform float power, time;
+void main() {
+  float d = length(max(abs(p - box.xy) - box.zw, 0.0));
+  float breath = 0.9 + 0.1 * sin(time * 1.3);
+  float a = exp(-d * mix(7.0, 2.6, power)) * power * (0.35 + 0.45 * power) * breath;
+  gl_FragColor = vec4(sun, a);
 }`;
 
 /** A band that always faces the camera and is equally wide everywhere, in pixels. */
