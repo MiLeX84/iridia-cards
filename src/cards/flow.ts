@@ -79,8 +79,13 @@ export function watts(hass: Hass | undefined, id?: string): number | undefined {
   const e = id ? hass?.states[id] : undefined;
   const n = isUnavailable(e) ? undefined : toNumber(e!.state);
   if (n === undefined) return undefined;
-  const unit = String(e!.attributes.unit_of_measurement ?? "W").trim();
-  return n * ({ kW: 1000, MW: 1e6, mW: 0.001 }[unit] ?? 1);
+  return n * perUnit(hass!, id!);
+}
+
+/** How many watts one unit of this sensor is; its history comes in the same unit. */
+export function perUnit(hass: Hass, id: string): number {
+  const unit = String(hass.states[id]?.attributes.unit_of_measurement ?? "W").trim();
+  return { kW: 1000, MW: 1e6, mW: 0.001 }[unit] ?? 1;
 }
 
 export interface Power {
@@ -311,7 +316,10 @@ export class IridiaFlow extends IridiaCard<Config> {
             ? await loadStatistics(hass, [{ entity: id, meter: false }], span, "5minute")
             : [[]];
           const raw = stats.length ? stats : (await loadStates(hass, [{ entity: id }], span))[0];
-          return steps(raw, start, end, STEP, "mean", !stats.length);
+          const each = perUnit(hass, id);
+          return steps(raw, start, end, STEP, "mean", !stats.length).map((v) =>
+            v === undefined ? v : v * each,
+          );
         }),
       );
       const n = Math.max(0, ...rows.map((r) => r.length));

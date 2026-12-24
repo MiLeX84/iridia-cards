@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flows, watts } from "../src/cards/flow";
+import { flows, perUnit, watts } from "../src/cards/flow";
 import { greeting, levelOf, sortAlerts } from "../src/cards/glance";
 import { fillRoom, lightsForOn, popupOf, roomPopup, shortName } from "../src/cards/rooms";
 import { heat } from "../src/cards/weather";
@@ -54,6 +54,10 @@ describe("energy flow", () => {
     expect(watts(h, "sensor.a")).toBe(1500);
     expect(watts(h, "sensor.b")).toBe(200);
     expect(watts(h, "sensor.c")).toBeUndefined();
+    // The history of a sensor in kW has to be scaled as well, or its graph is flat.
+    expect(["sensor.a", "sensor.b", "sensor.none"].map((id) => perUnit(h, id))).toEqual([
+      1000, 1, 1,
+    ]);
     expect(formatPower(h, 1500)).toEqual(["1.5", "kW"]);
     expect(formatPower(h, 200)).toEqual(["200", "W"]);
   });
