@@ -404,6 +404,8 @@ Where the power comes from and goes to right now: solar, grid, battery, home and
 |---|---|---|---|
 | `names` | Names. | `true` or `false` | `true` |
 | `values` | Values. | `true` or `false` | `true` |
+| `status` | Line that says what goes on. | `true` or `false` | `true` |
+| `graphs` | Small graphs. The last 24 hours, behind each value. | `true` or `false` | `true` |
 | `invert_grid` | Turn grid around. When your sensor is below zero while you take power. | `true` or `false` | `false` |
 | `invert_battery` | Turn battery around. When your sensor is above zero while it charges. | `true` or `false` | `false` |
 
@@ -414,8 +416,10 @@ Where the power comes from and goes to right now: solar, grid, battery, home and
 | `tolerance` | Hide below. | number (W) | `15` |
 | `solar_color` | Solar colour. | colour |  |
 | `grid_color` | Grid colour. | colour |  |
+| `import_color` | Colour while you take from the grid. | colour |  |
 | `battery_color` | Battery colour. | colour |  |
 | `home_color` | Home colour. | colour |  |
+| `height` | Least height. Empty: what the tiles need. The drawing fills whatever room the card has. | number (px) |  |
 
 ### Each entry of `devices`
 

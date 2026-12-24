@@ -257,6 +257,10 @@ For a level that rises with the value, write two alerts: one with `below: 20` an
 
 ### iridia-flow
 
+![Solar, battery and grid on the left, joined by ribbons of light to the home on the right](docs/images/flow.jpg)
+
+Where the power goes right now. The sources stand on the left, the home and up to two devices on the right, and the ribbons between them are as thick as the power they carry. The light in them always runs the way the power goes: to the home, into the battery, or out to the grid. The drawing fills whatever room the card has, on a phone and on a wide screen.
+
 ```yaml
 type: custom:iridia-flow
 title: Energy now
@@ -271,6 +275,8 @@ devices:
 ```
 
 `grid` is above zero while you take power, and `battery` is above zero while it gives power. If yours is the other way round, set `invert_grid: true` or `invert_battery: true`.
+
+Behind each value lies a small graph of the last 24 hours, and the battery fills up to its level. The home tile shows which sources feed it and how much of that is your own power. With `import_color` the grid has another colour while you take from it. `graphs: false`, `status: false` (the line below the title), `names: false` and `values: false` leave parts out. More than two devices get rows of their own below the drawing.
 
 ### iridia-house
 
