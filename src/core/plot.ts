@@ -73,7 +73,7 @@ export function ticks(low: number, high: number, n: number): number[] {
   const rough = (high - low) / Math.max(1, n);
   if (!(rough > 0) || !Number.isFinite(rough)) return [];
   const size = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 5, 10].map((k) => k * size).find((s) => s >= rough * 0.999)!;
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * size).find((s) => s >= rough * 0.999)!;
   const out: number[] = [];
   for (let k = Math.ceil(low / step - 1e-9); k * step <= high + step * 1e-9; k++)
     out.push(Number((k * step).toPrecision(12)) || 0);

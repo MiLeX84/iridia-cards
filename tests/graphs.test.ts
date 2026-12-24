@@ -24,6 +24,7 @@ describe("drawing helpers", () => {
   it("choose round numbers for an axis", () => {
     expect(ticks(-2100, 4300, 4)).toEqual([-2000, 0, 2000, 4000]);
     expect(ticks(0, 0.3, 3)).toEqual([0, 0.1, 0.2, 0.3]);
+    expect(ticks(-100, 8700, 4)).toEqual([0, 2500, 5000, 7500]);
     expect(ticks(5, 5, 3)).toEqual([]);
   });
   it("choose whole hours, or midnights for longer times", () => {
