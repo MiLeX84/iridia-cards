@@ -699,6 +699,49 @@ The weather now, the coming hours, and the coming days with a temperature bar ea
 | `rain` | Rain. | `true` or `false` | `true` |
 | `wind` | Wind in the forecast. | `true` or `false` | `false` |
 
+## iridia-wind
+
+A live compass with the wind of the last day, week or month behind it.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `direction` | Wind direction. Needed. In degrees: where the wind comes from. | entity |  |
+| `direction_average` | Averaged wind direction. Only if your station has one. The written direction and the trail use it, so they are calmer than the arrow. | entity |  |
+| `speed` | Wind speed. | entity |  |
+| `gust` | Gusts. | entity |  |
+| `range` | Time shown first. | `today`, `6h`, `24h`, `3d`, `7d`, `30d`, `90d`, `1y` | `24h` |
+| `ranges` | Times to choose from. | any of `today`, `6h`, `24h`, `3d`, `7d`, `30d`, `90d`, `1y` | `[24h, 7d, 30d]` |
+| `directions` | Directions. | `16`, `8` | `16` |
+| `levels` | Strengths. Empty: four that suit the unit of your sensor. | list, see below |  |
+| `calm` | Calm below. Weaker wind counts as calm and for no direction. Empty: 1 km/h. | number |  |
+| `decimals` | Decimals. | number | `0` |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `range_buttons` | Time buttons. | `true` or `false` | `true` |
+| `summary` | Line with what it did most. | `true` or `false` | `true` |
+| `legend` | Legend. | `true` or `false` | `true` |
+| `trail` | Trail. How the direction moved lately, around the edge. | `true` or `false` | `true` |
+| `trail_hours` | Hours in the trail. | number | `3` |
+| `streaks` | Moving air. Faint streaks that go with the wind. | `true` or `false` | `true` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `size` | Largest size. | number (px) | `400` |
+
+### Each entry of `levels`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `from` (needed) | From. | number |  |
+| `color` | Colour. | colour |  |
+
 ## iridia-popup
 
 Cards that open over the page. Shows on the dashboard only while you edit it.

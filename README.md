@@ -83,6 +83,7 @@ legend: false
 | [iridia-rings](#iridia-rings) | Rings, gauges and bars against a target |
 | [iridia-media](#iridia-media) | Artwork, buttons and volume of a player |
 | [iridia-weather](#iridia-weather) | The weather now, by hour and by day |
+| [iridia-wind](#iridia-wind) | A live compass with the wind of the last day, week or month behind it |
 | [iridia-popup](#iridia-popup) | Cards that open over the page |
 | [iridia-panel](#iridia-panel) | Cards together, as a grid, tabs, folded or to swipe |
 | [iridia-view](#iridia-view) | A page layout without holes, with a background |
@@ -409,6 +410,36 @@ type: custom:iridia-weather
 entity: weather.home
 days: 5
 ```
+
+### iridia-wind
+
+![A compass with an arrow for the wind now, and petals for the directions of the last day, week and month](docs/images/wind.jpg)
+
+The wind now and the wind lately in one picture. The middle has the speed, the gusts and the direction, and the arrow at the edge shows where the wind comes from and moves with it. The petals behind it show how often the wind came from each side and how strong it was. A line on top says what matters most, such as "Mostly SW (52%), gusts to 41 km/h". Tap a petal for its share of the time, average and strongest gust; tap the middle to go back.
+
+```yaml
+type: custom:iridia-wind
+title: Wind
+direction: sensor.wind_direction
+direction_average: sensor.wind_direction_10m_avg
+speed: sensor.wind_speed
+gust: sensor.wind_gust
+ranges: [24h, 7d, 30d]
+```
+
+Only `direction` is needed, in degrees. No helper sensors: the card reads the history that Home Assistant keeps anyway. The bright line around the edge is the way the wind turned in the last three hours (`trail_hours`), oldest part faintest. The four strengths suit the unit of your sensor; choose your own with `levels`:
+
+```yaml
+levels:
+  - from: 0
+    color: teal
+  - from: 20
+    color: amber
+  - from: 50
+    color: red
+```
+
+Weaker wind than `calm` counts as calm and for no direction. `directions: "8"` gives wider petals. `streaks: false`, `trail: false`, `legend: false`, `summary: false` and `range_buttons: false` leave parts out.
 
 ### iridia-popup
 

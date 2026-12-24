@@ -113,6 +113,8 @@ export async function loadStatistics(
   ids: { entity: string; meter: boolean }[],
   { start, end }: Span,
   period: Period,
+  /** The highest value of each period instead of the average. */
+  how: "mean" | "max" | "direction" = "mean",
 ): Promise<Point[][]> {
   if (!hass.callWS || !ids.length) return ids.map(() => []);
   const res = await hass.callWS<Record<string, Stat[]>>({
@@ -121,11 +123,11 @@ export async function loadStatistics(
     end_time: new Date(end).toISOString(),
     statistic_ids: [...new Set(ids.map((i) => i.entity))],
     period,
-    types: ["mean", "change", "state"],
+    types: ["mean", "change", "state", ...(how === "max" ? ["max"] : [])],
   });
   return ids.map((i) =>
     (res[i.entity] ?? []).flatMap((s): Point[] => {
-      const v = i.meter ? s.change : (s.mean ?? s.state);
+      const v = i.meter ? s.change : ((how === "max" ? s.max : s.mean) ?? s.state);
       return v === null || v === undefined ? [] : [[s.start, v]];
     }),
   );

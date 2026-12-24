@@ -12,6 +12,7 @@ import { IridiaRooms } from "./rooms";
 import { IridiaSlider } from "./slider";
 import { IridiaTiles } from "./tiles";
 import { IridiaWeather } from "./weather";
+import { IridiaWind } from "./wind";
 
 /** Every card, in the order they show in the card picker. */
 export const CARDS = [
@@ -26,6 +27,7 @@ export const CARDS = [
   IridiaRings,
   IridiaMedia,
   IridiaWeather,
+  IridiaWind,
   IridiaPopup,
   IridiaPanel,
 ] as unknown as (typeof IridiaCard)[];
