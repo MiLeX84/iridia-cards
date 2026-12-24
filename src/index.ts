@@ -7,6 +7,7 @@ import { IridiaLayer, layer, listen } from "./core/layer";
 import { IridiaCardList } from "./elements/card-list";
 import { IridiaDial } from "./elements/dial";
 import { IridiaRange } from "./elements/range";
+import { IridiaSelect } from "./elements/select";
 
 const DOCS = "https://github.com/MiLeX84/iridia-cards";
 
@@ -15,6 +16,7 @@ const define = (tag: string, cls: CustomElementConstructor): void => {
 };
 
 define("iridia-range", IridiaRange);
+define("iridia-select", IridiaSelect);
 define("iridia-dial", IridiaDial);
 define("iridia-card-list", IridiaCardList);
 define("iridia-editor", IridiaEditor);

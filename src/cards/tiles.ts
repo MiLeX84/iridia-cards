@@ -325,18 +325,18 @@ export class IridiaTiles extends IridiaCard<Config> {
     const e = this.hass!.states[id];
     const a = e.attributes;
     if (domainOf(id).endsWith("select"))
-      return html`<select
-        aria-label=${name}
-        @change=${(ev: Event) =>
-          this.call("select_option", id, { option: (ev.target as HTMLSelectElement).value })}
-      >
-        ${((a.options as string[] | undefined) ?? []).map(
-          (o) =>
-            html`<option .value=${o} ?selected=${o === e.state}>
-              ${this.hass?.formatEntityState?.(e, o) ?? o}
-            </option>`,
-        )}
-      </select>`;
+      return html`<iridia-select
+        .label=${name}
+        .value=${e.state}
+        .options=${((a.options as string[] | undefined) ?? []).map((o) => ({
+          value: o,
+          label:
+            i.rules?.find((r) => [r.state ?? []].flat().includes(o))?.label ??
+            this.hass?.formatEntityState?.(e, o) ??
+            o,
+        }))}
+        @choose=${(ev: CustomEvent<string>) => this.call("select_option", id, { option: ev.detail })}
+      ></iridia-select>`;
     const value = this.drag?.id === id ? this.drag.value : Number(e.state);
     const min = Number(a.min ?? 0);
     const max = Number(a.max ?? 100);
@@ -689,24 +689,15 @@ export class IridiaTiles extends IridiaCard<Config> {
         flex-wrap: wrap;
         row-gap: 4px;
       }
-      .below:has(select) {
+      .below:has(iridia-select) {
         padding-inline-end: 38px;
       }
-      .t > select {
+      .t > iridia-select {
         /* the whole tile opens the list */
         position: absolute;
         inset: 0;
-        width: 100%;
-        height: 100%;
-        opacity: 0;
-        font-size: 16px;
-        cursor: pointer;
       }
-      option {
-        color: #14162a;
-        background: #fff;
-      }
-      .below:has(select)::after {
+      .below:has(iridia-select)::after {
         content: "";
         position: absolute;
         inset-inline-end: 18px;
@@ -718,7 +709,7 @@ export class IridiaTiles extends IridiaCard<Config> {
         rotate: 45deg;
         pointer-events: none;
       }
-      .below:has(select:focus-visible) {
+      .below:has(iridia-select:is(:focus-visible, [open])) {
         outline: 2px solid var(--ir-ink);
       }
       input {
@@ -806,10 +797,10 @@ export class IridiaTiles extends IridiaCard<Config> {
       .rows .lit ha-icon {
         color: var(--c);
       }
-      .rows .below:has(select) {
+      .rows .below:has(iridia-select) {
         padding-inline-end: 26px;
       }
-      .rows .below:has(select)::after {
+      .rows .below:has(iridia-select)::after {
         inset-inline-end: 6px;
       }
       [aria-pressed="true"].icon {

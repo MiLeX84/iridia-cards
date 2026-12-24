@@ -234,18 +234,16 @@ export class LiveTilesCard extends AuroraElement<TilesConfig> {
       }
       ${
         options
-          ? html`<select
-              aria-label=${i.name}
-              @change=${(ev: Event) =>
+          ? html`<iridia-select
+              .label=${i.name ?? ""}
+              .value=${st?.state ?? ""}
+              .options=${options.map((o) => ({ value: o, label: o }))}
+              @choose=${(ev: CustomEvent<string>) =>
                 this.act({
                   service: `${entity.split(".")[0]}.select_option`,
-                  data: { entity_id: entity, option: (ev.target as HTMLSelectElement).value },
+                  data: { entity_id: entity, option: ev.detail },
                 })}
-            >
-              ${options.map(
-                (o) => html`<option .value=${o} ?selected=${o === st?.state}>${o}</option>`,
-              )}
-            </select>`
+            ></iridia-select>`
           : nothing
       }
       ${
@@ -382,25 +380,16 @@ export class LiveTilesCard extends AuroraElement<TilesConfig> {
         border-color: #ff9f43;
       }
       /* native picker laid over the whole tile */
-      select {
+      iridia-select {
         position: absolute;
         inset: 0;
-        width: 100%;
-        height: 100%;
-        opacity: 0;
-        font-size: 16px;
-        cursor: pointer;
       }
-      option {
-        color: #14162a;
-        background: #fff;
-      }
-      .tile:has(select) .val::after {
+      .tile:has(iridia-select) .val::after {
         content: "▾";
         margin-inline-start: 6px;
         opacity: 0.6;
       }
-      .tile:has(select:focus-visible) {
+      .tile:has(iridia-select:is(:focus-visible, [open])) {
         outline: 2px solid #fff;
       }
       .val.toned,
