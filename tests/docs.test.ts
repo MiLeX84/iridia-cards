@@ -50,6 +50,8 @@ const table = (options: Options): string =>
 
 const TITLES: [Section, string][] = [
   ["content", "Content"],
+  ["power", "Values, cables and texts"],
+  ["house", "The house"],
   ["show", "Flags"],
   ["look", "Look"],
   ["behaviour", "Taps"],

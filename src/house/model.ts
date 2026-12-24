@@ -3,12 +3,22 @@
  * x runs along the ridge, y goes up and z points to the front.
  */
 
+import type { Pin } from "./custom";
+
 export type Wall = "front" | "back" | "left" | "right";
 export const WALLS: readonly Wall[] = ["front", "back", "left", "right"];
 
 export type OpeningKind = "window" | "door" | "glass_door" | "bay";
-export type ThingKind = "battery" | "heat_pump" | "charger" | "gateway" | "car";
-const THINGS: readonly unknown[] = ["battery", "heat_pump", "charger", "gateway", "car"];
+export type ThingKind = "battery" | "heat_pump" | "charger" | "gateway" | "car" | "box" | "tank";
+export const THINGS: readonly ThingKind[] = [
+  "battery",
+  "heat_pump",
+  "charger",
+  "gateway",
+  "car",
+  "box",
+  "tank",
+];
 
 export interface Opening {
   wall: Wall;
@@ -38,6 +48,22 @@ export interface Thing {
   at: number;
   /** From the wall. For a gateway and a charger: its height on the wall. */
   away: number;
+  /** For cables that begin or end here. */
+  name?: string;
+  /** Its power or state: moves the fan, the light in the battery or the lamp of a box. */
+  entity?: string;
+  invert?: boolean;
+  /** 0 to 100, as a bar on its front. */
+  level?: string;
+  color?: string;
+  lamp_color?: string;
+  /** Written on the front of a box or a tank. */
+  text?: string;
+  /** Size of a box or a tank, and its height above the ground. */
+  width: number;
+  height: number;
+  deep: number;
+  up: number;
 }
 
 /** What the person writes. */
@@ -199,14 +225,14 @@ export function buildHouse(c: HouseConfig, has: Has, view: View): House {
   }));
 
   const things = (c.equipment ?? [])
-    .filter((t) => THINGS.includes(t.kind) && (t.kind !== "car" || has.showCar !== false))
+    .filter((t) => THINGS.includes(t.kind!) && (t.kind !== "car" || has.showCar !== false))
     .map((t) => {
       const side = isWall(t.wall) ? t.wall : gable;
-      return thing(box, t.kind!, side, t.at, t.away);
+      return thing(box, t.kind!, side, t);
     });
   const add = (on: boolean, kind: ThingKind, share: number) => {
     if (on && !things.some((t) => t.kind === kind))
-      things.push(thing(box, kind, gable, wallLength(box, gable) * share, undefined));
+      things.push(thing(box, kind, gable, { at: wallLength(box, gable) * share }));
   };
   // Seen from outside, the corner next to the long side in view is where the camera is nearest.
   const near = seen[1] === gable;
@@ -233,17 +259,28 @@ function thing(
   box: { length: number; depth: number },
   kind: ThingKind,
   wall: Wall,
-  at: unknown,
-  away: unknown,
+  t: Partial<Thing>,
 ): Thing {
   const len = wallLength(box, wall);
-  const free = kind === "car";
+  const own = kind === "box" || kind === "tank";
+  const free = kind === "car" || own;
   const usual = { car: 2.6, gateway: 1.35, charger: 1 } as Partial<Record<ThingKind, number>>;
   return {
     kind,
     wall,
-    at: clamp(at, free ? -15 : 0.3, free ? len + 15 : len - 0.3, len / 2),
-    away: clamp(away, 0, 25, usual[kind] ?? 0),
+    at: clamp(t.at, free ? -15 : 0.3, free ? len + 15 : len - 0.3, len / 2),
+    away: clamp(t.away, 0, 25, usual[kind] ?? 0),
+    name: t.name,
+    entity: t.entity,
+    invert: t.invert === true,
+    level: t.level,
+    color: t.color,
+    lamp_color: t.lamp_color,
+    text: t.text,
+    width: clamp(t.width, 0.1, 15, kind === "heat_pump" ? 1 : kind === "battery" ? 0.84 : 0.6),
+    height: clamp(t.height, 0.1, 12, kind === "tank" ? 1.6 : 0.8),
+    deep: clamp(t.deep, 0.05, 15, kind === "tank" ? clamp(t.width, 0.1, 15, 0.6) : 0.35),
+    up: clamp(t.up, 0, 12, 0),
   };
 }
 
@@ -280,13 +317,19 @@ export interface Sign {
   h: number;
 }
 export type SignKind = "home" | "battery" | "grid" | "car";
+const AUTO: readonly string[] = ["home", "battery", "grid", "car"] satisfies SignKind[];
 type Rect = [x0: number, x1: number, y0: number, y1: number];
 
 /** How wide a value is for its height. */
 const SHAPE = 1.65;
 
 /** Free places on the walls for the values, as large and as near to their things as possible. */
-export function placeSigns(house: House, view: View): Partial<Record<SignKind, Sign>> {
+export function placeSigns(
+  house: House,
+  view: View,
+  pins: readonly Pin[] = [],
+  leave: readonly string[] = [],
+): Record<string, Sign> {
   const { length: L, depth: D, wall: W, pitch } = house;
   const seen = VIEWS[view];
   const long = seen.find((w) => w === "front" || w === "back")!;
@@ -301,6 +344,22 @@ export function placeSigns(house: House, view: View): Partial<Record<SignKind, S
       o.sill + o.height + m,
     ]);
   }
+  const out: Record<string, Sign> = {};
+  // What has a fixed place goes first; the others find room around it.
+  for (const p of pins) {
+    if (!isWall(p.on)) continue;
+    const len = wallLength(house, p.on);
+    const h = clamp(p.size, 0.2, 5, 0.7);
+    const w = h * SHAPE;
+    const x = clamp(p.at, w / 2, Math.max(w / 2, len - w / 2), len / 2) - w / 2;
+    const y = clamp(p.up, 0, house.ridge, 1);
+    out[p.key] = { wall: p.on, x, y, w, h };
+    taken[p.on].push([x - 0.1, x + w + 0.1, y, y + h]);
+  }
+  for (const t of house.things)
+    if ((t.kind === "box" || t.kind === "tank") && t.away < 3)
+      taken[t.wall].push([t.at - t.width / 2, t.at + t.width / 2, t.up, t.up + t.height]);
+  const fixed = [...leave, ...pins.map((p) => p.key)].filter((k) => AUTO.includes(k));
   const thing = (kind: ThingKind) => house.things.find((t) => t.kind === kind);
   const battery = thing("battery");
   const gateway = thing("gateway");
@@ -350,9 +409,9 @@ export function placeSigns(house: House, view: View): Partial<Record<SignKind, S
     max,
     reach,
   });
-  const out: Partial<Record<SignKind, Sign>> = {};
   /** The signs of one group get the same size. */
-  const place = (group: [SignKind, ReturnType<typeof wish>][]) => {
+  const place = (all: [SignKind, ReturnType<typeof wish>][]) => {
+    const group = all.filter(([kind]) => !fixed.includes(kind));
     if (!group.length) return;
     for (let h = Math.min(...group.map(([, g]) => g.max)); h >= 0.4; h -= 0.05) {
       const found: [SignKind, Sign][] = [];

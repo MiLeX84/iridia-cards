@@ -14,6 +14,8 @@ import {
 } from "./options";
 
 const SECTIONS: [Section, string, string][] = [
+  ["power", "Values, cables and texts", "mdi:transit-connection-variant"],
+  ["house", "The house", "mdi:home-edit-outline"],
   ["show", "What to show", "mdi:toggle-switch-outline"],
   ["look", "Look", "mdi:palette-outline"],
   ["behaviour", "Taps", "mdi:gesture-tap"],
@@ -35,7 +37,8 @@ export function schemaOf(info: CardInfo, config: Record<string, unknown>): unkno
     ...SECTIONS.flatMap(([id, title, icon]) => {
       const list = shown.filter((o) => o.section === id);
       if (!list.length) return [];
-      const grid = id !== "behaviour";
+      const small = list.filter((o) => id !== "behaviour" && !isList(o));
+      const wide = list.filter((o) => !small.includes(o));
       return [
         {
           name: "",
@@ -44,9 +47,12 @@ export function schemaOf(info: CardInfo, config: Record<string, unknown>): unkno
           title,
           icon,
           expanded: id === "show",
-          schema: grid
-            ? [{ name: "", type: "grid", column_min_width: "190px", schema: list.map(field) }]
-            : list.map(field),
+          schema: [
+            ...(small.length
+              ? [{ name: "", type: "grid", column_min_width: "190px", schema: small.map(field) }]
+              : []),
+            ...wide.map(field),
+          ],
         },
       ];
     }),
@@ -79,6 +85,7 @@ export class IridiaEditor extends LitElement {
     config: { state: true },
     loaded: { state: true },
     at: { state: true },
+    older: { state: true },
   };
 
   hass?: Hass;
@@ -90,6 +97,8 @@ export class IridiaEditor extends LitElement {
   private stackKey = "";
   /** Which entry of a list the card editor is for, such as one room. */
   private at = 0;
+  /** The config before a starter replaced a part of it. */
+  private older?: CardConfig;
 
   setConfig(config: CardConfig): void {
     this.config = config;
@@ -182,7 +191,11 @@ export class IridiaEditor extends LitElement {
         <button
           class="fill"
           @click=${() =>
-            this.hass && this.emit({ ...this.config, [list.name]: list.fill?.(this.hass) ?? [] })}
+            this.hass &&
+            this.emit({
+              ...this.config,
+              [list.name]: list.fill?.(this.hass, this.config ?? {}) ?? [],
+            })}
         >
           List them, to change each one
         </button>`;
@@ -210,6 +223,76 @@ export class IridiaEditor extends LitElement {
       ${this.stack}`;
   }
 
+  /** Beginnings to choose from, and lists that can be written out to change them. */
+  private helpers(): unknown {
+    const { starters, options } = this.info;
+    const data: Record<string, unknown> = withDefaults(options, { ...this.config });
+    const empty = options.filter(
+      (o): o is Option & { fields: Options } =>
+        isList(o) &&
+        !!o.fill &&
+        !o.fields.some((f) => "cards" in f.selector) &&
+        !(data[o.name] as unknown[] | undefined)?.length,
+    );
+    return html`${
+      starters
+        ? html`<h4>Start with</h4>
+            <div class="pickers">
+              ${starters.list.map(
+                (s) =>
+                  html`<button
+                    @click=${() => {
+                      const old = this.config!;
+                      const kept = Object.entries(old).filter(([k]) => !starters.keys.includes(k));
+                      this.emit({ ...Object.fromEntries(kept), ...s.config });
+                      this.older ??= old;
+                    }}
+                  >
+                    ${s.name}
+                  </button>`,
+              )}
+              ${
+                this.older
+                  ? html`<button
+                      class="undo"
+                      @click=${() => {
+                        const old = this.older!;
+                        const only = (c: CardConfig, mine: boolean) =>
+                          Object.entries(c).filter(([k]) => starters.keys.includes(k) === mine);
+                        this.config = Object.fromEntries([
+                          ...only(this.config!, false),
+                          ...only(old, true),
+                        ]) as CardConfig;
+                        this.older = undefined;
+                        fire(this, "config-changed", { config: this.config });
+                      }}
+                    >
+                      Back to mine
+                    </button>`
+                  : nothing
+              }
+            </div>`
+        : nothing
+    }
+    ${
+      empty.length
+        ? html`<h4>Fill in, to change each one</h4>
+            <div class="pickers">
+              ${empty.map(
+                (o) =>
+                  html`<button
+                    @click=${() =>
+                      this.hass &&
+                      this.emit({ ...this.config, [o.name]: o.fill!(this.hass, data) })}
+                  >
+                    ${o.label}
+                  </button>`,
+              )}
+            </div>`
+        : nothing
+    }`;
+  }
+
   protected render(): unknown {
     if (!this.config || !this.loaded) return nothing;
     const data = expandLists(this.info.options, withDefaults(this.info.options, this.config));
@@ -219,7 +302,7 @@ export class IridiaEditor extends LitElement {
     };
     // The form comes first when the cards belong to an entry that is made in the form.
     const perEntry = !!this.cardList();
-    return html`${perEntry ? nothing : this.cardsEditor()}
+    return html`${this.helpers()} ${perEntry ? nothing : this.cardsEditor()}
       <ha-form
         .hass=${this.hass}
         .data=${data}
@@ -268,6 +351,9 @@ export class IridiaEditor extends LitElement {
       border: 1px solid var(--divider-color);
       border-radius: 20px;
       cursor: pointer;
+    }
+    .undo {
+      border-color: var(--primary-color);
     }
     button[aria-pressed="true"] {
       color: var(--text-primary-color, #fff);

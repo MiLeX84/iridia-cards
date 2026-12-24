@@ -325,6 +325,59 @@ equipment:
     at: 6
 ```
 
+Nothing of this needs YAML. The form of the card starts with a few ready houses (bungalow, two storeys, town house, low roof, with a garage) that replace only the building, never your sensors, and **Back to mine** brings the old one back. **Fill in** writes out the usual windows, doors and values, so you can change each one.
+
+What the house shows is yours to choose as well:
+
+![A made-up house with a pool, a second battery and a water tank, each with its own values and cables](docs/images/house-own.jpg)
+
+```yaml
+type: custom:iridia-house
+solar: sensor.solar_power
+grid: sensor.grid_power
+battery: sensor.battery_power
+battery_level: sensor.battery_level
+equipment:
+  - kind: box
+    name: Pool
+    wall: front
+    at: 1
+    away: 3
+    entity: sensor.pool_pump_power
+    text: Pool
+  - kind: tank
+    wall: right
+    at: 4.6
+    level: sensor.hot_water_level
+cables:
+  - entity: sensor.pool_pump_power
+    from: battery
+    to: Pool
+    color: cyan
+values:
+  - value: grid
+    above: Buying
+    below: Selling
+    color_below: lime
+  - entity: sensor.pool_temperature
+    name: Pool
+    icon: mdi:pool
+    "on": front
+    at: 8.2
+    second: "Pump {sensor.pool_pump_power}"
+status_rules:
+  - when: [exporting, charging]
+    text: "Selling {grid}, battery at {level}"
+  - entity: sensor.electricity_price
+    below: 0.1
+    text: Power is cheap now
+```
+
+- `values` changes a usual value (`solar`, `home`, `battery`, `grid`, `car`) or adds one of any sensor: its words and arrows above and below zero, colours, small text, the text while idle, and its place on the house. `none` leaves a word, an arrow or a place out.
+- `cables` run from any place to any other: the panels, a wall, the ground, or a thing by its kind or name. Light runs from `from` to `to` above zero and back below zero; `invert: true` swaps that.
+- `equipment` can be a battery (more than one, each with its own `level`), gateway, charger, heat pump, or a plain `box` or `tank` of your size and colour.
+- `status_rules` are read from the top, and the first that fits is shown. If none fits, the card writes its own line. Texts take `{solar}`, `{home}`, `{battery}`, `{grid}`, `{car}`, `{level}` and any `{sensor.name}`, or a template.
+
 `view` picks the corner you look at. Colours come from the palette of the page; walls, roof, door and car have their own. The picture rests while it is off the screen, and `animate: false` stops all movement.
 
 ### iridia-rings

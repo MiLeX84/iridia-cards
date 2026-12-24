@@ -53,7 +53,7 @@ describe("the house from its measurements", () => {
         all,
         view,
       );
-      expect(h.things.filter((t) => t.kind === "battery")).toEqual([
+      expect(h.things.filter((t) => t.kind === "battery")).toMatchObject([
         { kind: "battery", wall: "front", at: 1, away: 0 },
       ]);
       const gable = view.endsWith("right") ? "right" : "left";

@@ -31,6 +31,8 @@ export interface CardInfo {
   options: Options;
   /** A config that shows something useful from the person's own entities. */
   stub(hass?: Hass): Record<string, unknown>;
+  /** Ready-made beginnings that the editor offers. `keys`: what they replace. */
+  starters?: { keys: string[]; list: { name: string; config: Record<string, unknown> }[] };
   /** Offered for this entity in Home Assistant's "add to dashboard" list. */
   suggest?(hass: Hass, entity: string): Record<string, unknown> | null;
   /** Width out of 12 and rows in a sections view. */

@@ -5,7 +5,7 @@
 
 import type { Hass } from "./ha";
 
-export type Section = "content" | "show" | "look" | "behaviour";
+export type Section = "content" | "power" | "house" | "show" | "look" | "behaviour";
 
 export interface Option {
   name: string;
@@ -21,7 +21,7 @@ export interface Option {
   /** Left out of the editor, because it can only be written as YAML. */
   yaml?: boolean;
   /** For a list that may stay empty: what is then shown, so the editor can write it out. */
-  fill?(hass: Hass): unknown[];
+  fill?(hass: Hass, config: Record<string, unknown>): unknown[];
 }
 
 export type Options = readonly Option[];
@@ -182,12 +182,37 @@ export function items<T extends { entity?: string }>(value: unknown): T[] {
 
 /** Plain ids in a list become small objects, which the form can show, and back again. */
 export function expandLists(options: Options, config: Record<string, unknown>) {
-  return mapLists(options, config, (v, key) => (typeof v === "string" ? { [key]: v } : v));
+  return mapLists(options, manyOf(options, config), (v, key, o) =>
+    typeof v === "string" && key
+      ? { [key]: v }
+      : v && typeof v === "object"
+        ? manyOf(o.fields, v as Record<string, unknown>)
+        : v,
+  );
+}
+
+/** A field that takes several also accepts one without a list, but the form only shows lists. */
+function manyOf(options: Options, config: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...config };
+  for (const o of options) {
+    const [kind] = Object.values(o.selector) as ({ multiple?: boolean } | null)[];
+    const v = out[o.name];
+    if (
+      kind?.multiple &&
+      !isList(o) &&
+      v !== undefined &&
+      v !== null &&
+      v !== "" &&
+      !Array.isArray(v)
+    )
+      out[o.name] = [v];
+  }
+  return out;
 }
 
 export function shortenLists(options: Options, config: Record<string, unknown>) {
   return mapLists(options, config, (v, key, o) => {
-    if (typeof v !== "object" || v === null) return v;
+    if (!key || typeof v !== "object" || v === null) return v;
     const kept = withoutDefaults(o.fields, v as Record<string, unknown>);
     const keys = Object.keys(kept);
     return keys.length === 1 && keys[0] === key ? kept[key] : kept;
@@ -204,7 +229,7 @@ function mapLists(
     const v = out[o.name];
     if (!isList(o) || !Array.isArray(v)) continue;
     const key = o.fields.find((f) => ["entity", "area"].includes(f.name))?.name;
-    if (key) out[o.name] = v.map((x) => each(x, key, o));
+    out[o.name] = v.map((x) => each(x, key ?? "", o));
   }
   return out;
 }

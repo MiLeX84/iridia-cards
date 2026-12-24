@@ -447,15 +447,31 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 | `weather` | Weather. | entity |  |
 | `temperature` | Outdoor temperature. | entity |  |
 | `sun` | Sun. For day and night. | entity | `sun.sun` |
+| `car_value` | Value of the car. | `connected`, `always` | `connected` |
+
+### Values, cables and texts
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `values` | Values on and below the house. Only what you want to change or add. The usual ones show by themselves; these come after them, in this order. | list, see below |  |
+| `cables` | More cables. Between any two places, with any sensor. | list, see below |  |
+| `hide_cables` | Usual cables to leave out. | any of `solar`, `home`, `grid`, `car` |  |
+| `status_rules` | Own texts for the line below the title. The first one that fits shows. When none fits, the card writes the line itself. | list, see below |  |
+
+### The house
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
 | `length` | Length along the ridge. | number (m) | `11` |
 | `depth` | Depth. | number (m) | `7.5` |
 | `wall_height` | Height of the walls. | number (m) | `2.6` |
 | `roof_pitch` | Slope of the roof. | number (°) | `38` |
 | `view` | Seen from. | `front_right`, `front_left`, `back_right`, `back_left` | `front_right` |
+| `turn` | Turned towards the side. 0 looks straight at the long wall, 90 at the gable. Empty: 44. | number (°) |  |
+| `tilt` | Seen from above. Empty: 11. | number (°) |  |
 | `openings` | Windows and doors. Empty: some that suit the size. | list, see below |  |
 | `panels` | Rows of solar panels. From the gutter up. Empty: two rows, when there is a solar sensor. | list, see below |  |
-| `equipment` | Things around the house. Without an entry, a thing shows when there is a sensor for it. | list, see below |  |
-| `car_value` | Value of the car. | `connected`, `always` | `connected` |
+| `equipment` | Things around the house. Without an entry, a thing shows when there is a sensor for it. Boxes and tanks are for anything else: a shed, a boiler, a pool pump, a second battery. | list, see below |  |
 
 ### Flags
 
@@ -464,6 +480,7 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 | `show_car` | Car. Off: only the charger, when there is a sensor for the car. | `true` or `false` | `true` |
 | `labels` | Values. | `true` or `false` | `true` |
 | `status` | Line that says what goes on. Such as: Solar covers the house, battery charging. | `true` or `false` | `true` |
+| `panel_glow` | Light on the solar panels. | `true` or `false` | `true` |
 | `falling` | Rain and snow. When the weather entity says so. | `true` or `false` | `true` |
 | `drag` | Turn by dragging. | `true` or `false` | `true` |
 | `invert_grid` | Turn grid around. When your sensor is below zero while you take power. | `true` or `false` | `false` |
@@ -517,10 +534,81 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 
 | Option | What it does | Value | Default |
 |---|---|---|---|
-| `kind` | Kind. | `battery`, `heat_pump`, `charger`, `gateway`, `car` | `battery` |
+| `kind` (needed) | Kind. | `battery`, `heat_pump`, `charger`, `gateway`, `car`, `box`, `tank` |  |
+| `name` | Name. For cables that begin or end here. | text |  |
 | `wall` | Wall. Left and right as seen from the front. | `front`, `back`, `left`, `right` |  |
 | `at` | Place. From the left end of the wall to the middle, seen from outside. | number (m) |  |
-| `away` | Distance from the wall. For the car. For the gateway and the charger: height above the ground. | number (m) |  |
+| `away` | Distance from the wall. For the car, a box and a tank. For the gateway and the charger: height above the ground. | number (m) |  |
+| `entity` | Power or state. Moves the fan, the light in the battery, or the lamp on a box or a tank. Empty for the battery and the heat pump: the sensors of the card. | entity |  |
+| `invert` | Turn its power around. For a battery whose sensor is above zero while it charges. | `true` or `false` | `false` |
+| `level` | How full it is. In percent, as a bar on its front. For a battery, a box or a tank. | entity |  |
+| `color` | Colour. For a battery: its light. | colour |  |
+| `lamp_color` | Colour of its lamp, level or text. | colour |  |
+| `text` | Text on its front. A few letters, on a box or a tank. | text |  |
+| `width` | Width. This and the sizes below: for a box or a tank. | number (m) |  |
+| `height` | Height. | number (m) |  |
+| `deep` | Depth. | number (m) |  |
+| `up` | Height above the ground. | number (m) |  |
+
+### Each entry of `values`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `value` | Value. Changes one of the usual five, or adds one. | `solar`, `battery`, `grid`, `home`, `car`, `own` | `own` |
+| `entity` | Entity. Shown instead of the usual one. | entity |  |
+| `name` | Name. | text |  |
+| `icon` | Icon. | icon |  |
+| `color` | Colour. | colour |  |
+| `color_below` | Colour below zero. For the grid: while you give power. | colour |  |
+| `text` | Text instead of the number. {value} is the number. {solar}, {grid}, {battery}, {home}, {car} and {level} are the values, {sensor.name} any entity. May be a template. | text |  |
+| `second` | Small text next to it. none leaves out the usual one. {solar}, {grid}, {battery}, {home}, {car} and {level} are the values, {sensor.name} any entity. May be a template. | text |  |
+| `unit` | Unit. | text |  |
+| `decimals` | Decimals. | number |  |
+| `above` | Word above zero. Such as Importing, Discharging or Charging (car). none leaves it out. | text |  |
+| `below` | Word below zero. Such as Exporting or Charging (battery). | text |  |
+| `arrow_above` | Arrow above zero. | `up`, `down`, `left`, `right`, `none` |  |
+| `arrow_below` | Arrow below zero. | `up`, `down`, `left`, `right`, `none` |  |
+| `idle` | Text while idle. {value} keeps the number. Empty: Idle. | text |  |
+| `idle_below` | Idle below. In watts for power. Empty: the limit of the card. | number |  |
+| `invert` | Turn it around. Above zero counts as below zero. | `true` or `false` | `false` |
+| `label` | Show below the house. | `true` or `false` | `true` |
+| `on` | Show on the house. A value of your own has no usual place, so choose a wall. | `auto`, `none`, `front`, `back`, `left`, `right`, `roof_front`, `roof_back` | `auto` |
+| `at` | Place. From the left end to the middle of the text. | number (m) |  |
+| `up` | Height above the ground. On the roof: from the gutter up. | number (m) |  |
+| `size` | Size on the house. | number (m) |  |
+| `tap_action` | Tap. | action |  |
+| `hold_action` | Hold. | action |  |
+
+### Each entry of `cables`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` | Power or state. Above zero, or on: light runs from the beginning to the end. Below zero: back. | entity |  |
+| `invert` | Turn it around. | `true` or `false` | `false` |
+| `from` | From. Or the name of a thing around the house. | `battery`, `gateway`, `charger`, `heat_pump`, `car`, `panels`, `home`, `ground`, `wall` |  |
+| `from_wall` | From: wall. | `front`, `back`, `left`, `right` |  |
+| `from_at` | From: place. From the left end of the wall to the middle, seen from outside. | number (m) |  |
+| `from_up` | From: height above the ground. | number (m) |  |
+| `to` | To. Or the name of a thing around the house. | `battery`, `gateway`, `charger`, `heat_pump`, `car`, `panels`, `home`, `ground`, `wall` |  |
+| `to_wall` | To: wall. | `front`, `back`, `left`, `right` |  |
+| `to_at` | To: place. From the left end of the wall to the middle, seen from outside. | number (m) |  |
+| `to_up` | To: height above the ground. | number (m) |  |
+| `route` | Way. | `auto`, `ground` | `auto` |
+| `color` | Colour. | colour |  |
+| `color_below` | Colour below zero. | colour |  |
+| `idle_below` | Idle below. In watts for power. Empty: the limit of the card. | number |  |
+
+### Each entry of `status_rules`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `when` | While all of these are true. | any of `importing`, `exporting`, `grid_idle`, `charging`, `discharging`, `battery_idle`, `battery_full`, `car_charging`, `car_giving`, `car_plugged`, `solar`, `no_solar`, `heat_pump`, `night`, `day` |  |
+| `entity` | And this entity. | entity |  |
+| `state` | has this state. | text |  |
+| `above` | is above. | number |  |
+| `below` | is below. | number |  |
+| `text` (needed) | Text. none shows no line. {solar}, {grid}, {battery}, {home}, {car} and {level} are the values, {sensor.name} any entity. May be a template. | text |  |
+| `color` | Colour. | colour |  |
 
 ## iridia-rings
 
