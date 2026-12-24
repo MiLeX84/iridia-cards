@@ -32,8 +32,6 @@ export class SignMesh {
     private readonly w: number,
     private readonly h: number,
     private readonly ink: Color,
-    /** For a wall in daylight. */
-    private readonly dark: Color | undefined,
     private readonly font: string,
   ) {
     this.canvas.height = 320;
@@ -62,8 +60,8 @@ export class SignMesh {
   }
 
   /** Returns whether anything changed. */
-  write(text: Text | undefined, idle: boolean, night: boolean): boolean {
-    const key = text ? JSON.stringify([text, idle, night]) : "";
+  write(text: Text | undefined): boolean {
+    const key = text ? JSON.stringify(text) : "";
     this.mesh.visible = !!text;
     if (key === this.drawn) return false;
     this.drawn = key;
@@ -72,16 +70,15 @@ export class SignMesh {
     const c = canvas.getContext("2d")!;
     const { width, height } = canvas;
     c.clearRect(0, 0, width, height);
-    const dark = night ? undefined : this.dark;
-    const color = `#${(dark ?? this.ink).getHexString()}`;
+    const color = `#${this.ink.getHexString()}`;
     const note = this.h >= 0.75 ? text.note : undefined;
     const face = (size: number, weight = 700) => `${weight} ${size}px ${this.font}`;
     const wide = (t: string, size: number) => {
       c.font = face(size);
       return c.measureText(t).width;
     };
-    const room = width - 24;
-    let big = note ? 215 : 270;
+    const room = width - 44;
+    let big = note ? 210 : 270;
     const unit = 0.52;
     const all = wide(text.value, big) + wide(` ${text.unit}`, big * unit);
     big *= Math.min(1, room / all);
@@ -91,24 +88,23 @@ export class SignMesh {
     const put = (t: string, x: number, y: number, size: number) => {
       c.font = face(size);
       c.fillStyle = color;
-      // A soft shade behind it, so the text stands out.
-      c.shadowColor = dark ? "rgb(255 255 255 / 0.4)" : "rgb(8 3 20 / 0.95)";
-      for (const blur of [22, 9]) {
-        c.shadowBlur = blur;
-        c.fillText(t, x, y);
-      }
+      // Bright with a dark rim, so it stands out on a pale wall at noon and on a dark one at night.
+      c.strokeStyle = "rgb(16 6 34)";
+      c.lineJoin = "round";
+      c.lineWidth = 10 + size * 0.09;
+      c.shadowColor = "rgb(8 3 20 / 0.85)";
+      c.shadowBlur = 20;
+      c.strokeText(t, x, y);
       c.shadowColor = "transparent";
       c.fillText(t, x, y);
     };
-    c.globalAlpha = idle ? 0.8 : 1;
     const end = wide(text.value, big);
     put(text.value, left, low, big);
     put(` ${text.unit}`, left + end, low, big * unit);
     if (note) {
-      const size = 80 * Math.min(1, room / wide(note, 80));
-      put(note, (width - wide(note, size)) / 2, low - big * 0.72 - 24, size);
+      const size = 92 * Math.min(1, room / wide(note, 92));
+      put(note, (width - wide(note, size)) / 2, low - big * 0.72 - 20, size);
     }
-    c.globalAlpha = 1;
     this.texture.needsUpdate = true;
     return true;
   }

@@ -105,7 +105,7 @@ export interface Live {
   /** For each opening: how bright it is, 0 to 1. */
   lamps: number[];
   /** What is written on the house. */
-  texts: Partial<Record<Spot, Text & { idle: boolean }>>;
+  texts: Partial<Record<Spot, Text>>;
 }
 
 export type Spot = "solar" | "grid" | "battery" | "home" | "car";
@@ -122,6 +122,8 @@ export interface SceneOptions {
   animate: boolean;
   /** The font of the page. */
   font: string;
+  /** Pixels to keep free below the house. */
+  foot: number;
   onSpots(spots: Spots): void;
 }
 
@@ -167,7 +169,7 @@ export class HouseScene {
   private bars: { mesh: Object3D; y0: number; h: number }[] = [];
   private tower?: MeshBasicMaterial;
   private dist = 0;
-  private fitted = 0;
+  private fitted = "";
   private lift: [number, number] = [0, 0];
   private rain?: LineSegments;
   private snow?: Points;
@@ -256,9 +258,7 @@ export class HouseScene {
   }
 
   private sign(spot: Spot, at: Matrix4, w: number, h: number): void {
-    const ink = blend(this.c[spot], rgb("#ffffff"), 0.42);
-    const dark = spot === "solar" ? undefined : blend(this.c[spot], rgb("#0d0420"), 0.68);
-    const sign = new SignMesh(at, w, h, ink, dark, this.o.font);
+    const sign = new SignMesh(at, w, h, this.c[spot], this.o.font);
     this.signs[spot] = sign;
     this.scene.add(sign.mesh);
   }
@@ -1063,7 +1063,7 @@ export class HouseScene {
     const first = !this.live;
     this.live = live;
     for (const [k, sign] of Object.entries(this.signs) as [Spot, SignMesh][])
-      sign.write(live.texts[k], !!live.texts[k]?.idle, live.night);
+      sign.write(live.texts[k]);
     if (first || !this.o.animate) this.settle();
     this.draw();
   }
@@ -1257,7 +1257,8 @@ export class HouseScene {
     const az = start + this.turn;
     const target = new Vector3(0, house.ridge * 0.4, 0);
     // The title and the weather stand in the upper corners, where the roof leaves room.
-    const room = { x: 0.96, top: 0.62, low: -0.9 };
+    const foot = this.o.foot;
+    const room = { x: 0.96, top: 0.62, low: foot ? (2 * foot) / this.size.y - 1 : -0.9 };
     const p = new Vector3();
     const dir = new Vector3();
     const el = 0.2;
@@ -1268,8 +1269,9 @@ export class HouseScene {
       cam.updateMatrixWorld();
     };
     // One distance that fits from every side, so the house only turns and never moves.
-    if (this.fitted !== aspect) {
-      this.fitted = aspect;
+    const fit = `${aspect} ${room.low}`;
+    if (this.fitted !== fit) {
+      this.fitted = fit;
       this.dist = Math.max(house.length, house.depth) * 2;
       for (let i = 0; i < 6; i++) {
         let x = 0;

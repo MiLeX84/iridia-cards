@@ -426,6 +426,7 @@ export class IridiaHouse extends IridiaCard<Config> {
             colors,
             animate: this.config.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches,
             font: getComputedStyle(this).fontFamily || "sans-serif",
+            foot: this.config.labels ? 37 : 0,
             onSpots: (spots) => {
               this.spots = spots;
               this.link();
@@ -517,10 +518,7 @@ export class IridiaHouse extends IridiaCard<Config> {
     return {
       ...p,
       texts: Object.fromEntries(
-        labels.map((l) => [
-          l.spot,
-          { value: l.value[0], unit: l.value[1], note: l.brief, idle: !l.active },
-        ]),
+        labels.map((l) => [l.spot, { value: l.value[0], unit: l.value[1], note: l.brief }]),
       ),
       least: Math.max(1, c.tolerance),
       level: this.level,
@@ -660,14 +658,11 @@ export class IridiaHouse extends IridiaCard<Config> {
     </button>`;
   }
 
-  /**
-   * A value that can be read on the house gets an unseen button over it. One that is turned
-   * away gets a floating tile.
-   */
+  /** A tap on a value that is written on the house counts too. */
   private link(): void {
-    for (const el of this.renderRoot.querySelectorAll<HTMLElement>(".float .pill-box")) {
+    for (const el of this.renderRoot.querySelectorAll<HTMLElement>(".spot")) {
       const at = this.spots[el.dataset.spot as Spot];
-      el.classList.toggle("on-house", !!at?.seen);
+      el.hidden = !at?.seen;
       for (const [k, v] of Object.entries({
         left: at?.x,
         top: at?.y,
@@ -720,10 +715,19 @@ export class IridiaHouse extends IridiaCard<Config> {
         ${
           this.problem
             ? this.note(this.problem)
-            : html`<div class="float left">
-                  ${at("car", "solar", "home").map((l) => this.label(l))}
-                </div>
-                <div class="float right">${at("battery", "grid").map((l) => this.label(l))}</div>`
+            : html`${labels.map(
+                  (l) =>
+                    html`<i
+                      class="spot"
+                      hidden
+                      aria-hidden="true"
+                      data-spot=${l.spot}
+                      ${this.press(tappable({ entity: l.entity } as Tappable))}
+                    ></i>`,
+                )}
+                <div class="float">
+                  ${at("solar", "home", "car", "battery", "grid").map((l) => this.label(l))}
+                </div>`
         }
       </div>
       ${
@@ -772,7 +776,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         flex: 1 0 auto;
         overflow: hidden;
         margin: calc(var(--ir-pad) * -1) calc(var(--ir-pad) * -1) 0;
-        min-height: var(--h, clamp(210px, 54cqw, 340px));
+        min-height: var(--h, clamp(246px, 60cqw, 370px));
       }
       .head + .body .stage {
         margin-top: calc(var(--ir-pad) * -1 - 12px - 34px);
@@ -799,66 +803,54 @@ export class IridiaHouse extends IridiaCard<Config> {
         height: 100%;
         display: block;
       }
-      /* Tiles for the values that are turned away, in the lower corners */
+      .spot {
+        position: absolute;
+        z-index: 1;
+      }
+      /* The same values as small labels below the house, easy to read from every side */
       .float {
         position: absolute;
         z-index: 2;
-        inset: 0;
-        padding: 12px;
+        inset: auto 0 0;
+        padding: 10px;
         display: flex;
-        flex-direction: column;
-        justify-content: flex-end;
-        align-items: flex-start;
-        gap: 6px;
+        flex-wrap: wrap-reverse;
+        justify-content: space-between;
+        gap: 6px 4px;
         pointer-events: none;
-      }
-      .float.right {
-        align-items: flex-end;
       }
       .float .pill-box {
         pointer-events: auto;
         white-space: nowrap;
-        animation: arrive 0.25s ease;
-      }
-      .float .pill-box:not(.on-house) {
         cursor: pointer;
-        gap: 6px;
-        padding: 3px 10px 3px 7px;
+        gap: 4px;
+        padding: 2px 8px 2px 5px;
         border-radius: 99px;
       }
-      .float .pill-box:not(.on-house) small {
-        display: none;
-      }
       .float .pill-box ha-icon {
-        --mdc-icon-size: 18px;
+        --mdc-icon-size: 16px;
+      }
+      .float .pill-box small {
+        display: none;
       }
       .float .txt b {
-        font-size: 14px;
+        font-size: 13.5px;
       }
-      .float .pill-box.on-house {
-        position: absolute;
-        padding: 0;
-        opacity: 0;
-        animation: none;
-        cursor: inherit;
-      }
-      .float .pill-box.on-house:focus-visible {
-        opacity: 1;
-        background: none;
-        box-shadow: none;
-      }
-      .on-house > * {
-        display: none;
-      }
-      @keyframes arrive {
-        from {
-          opacity: 0;
-          translate: 0 8px;
+      @container (max-width: 440px) {
+        /* Five in one row on a phone */
+        .float:has(> :nth-child(5)) {
+          padding-inline: 7px;
+          gap: 4px 2px;
         }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .float .pill-box {
-          animation: none;
+        .float:has(> :nth-child(5)) .pill-box {
+          gap: 3px;
+          padding: 3px 6px 3px 4px;
+        }
+        .float:has(> :nth-child(5)) ha-icon {
+          --mdc-icon-size: 13px;
+        }
+        .float:has(> :nth-child(5)) .txt b {
+          font-size: 12px;
         }
       }
       .pill-box {
@@ -890,7 +882,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       .txt b {
         font-size: 17px;
         font-weight: 700;
-        color: color-mix(in srgb, var(--c) 82%, #fff);
+        color: var(--c);
       }
       .row {
         display: grid;
