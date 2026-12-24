@@ -65,6 +65,11 @@ interface Config extends BaseConfig, HouseConfig {
   car_color?: string;
   car_top_color?: string;
   charger_color?: string;
+  solar_color?: string;
+  grid_color?: string;
+  battery_color?: string;
+  home_color?: string;
+  car_value_color?: string;
 }
 
 const wall = (more: Partial<Option> = {}) =>
@@ -251,6 +256,11 @@ export class IridiaHouse extends IridiaCard<Config> {
         help: "Empty: fits the width.",
       }),
       number("tolerance", "No flow below", 0, 1000, { unit: "W", default: 15, section: "look" }),
+      paint("solar_color", "Solar power"),
+      paint("grid_color", "Grid power"),
+      paint("battery_color", "Battery power"),
+      paint("home_color", "Home power"),
+      paint("car_value_color", "Car power"),
       paint("wall_color", "Walls"),
       paint("roof_color", "Roof"),
       paint("bay_color", "Bay"),
@@ -358,6 +368,19 @@ export class IridiaHouse extends IridiaCard<Config> {
     else this.scene?.stop();
   };
 
+  /** The colour of one kind of power: its cable, its number and its label. */
+  private tone(spot: Spot): string {
+    const c = this.config;
+    const own = {
+      solar: c.solar_color,
+      grid: c.grid_color,
+      battery: c.battery_color,
+      home: c.home_color,
+      car: c.car_value_color,
+    }[spot];
+    return this.color(own, this.color(spot === "grid" ? "export" : spot));
+  }
+
   /** Colours as rgb, since the scene cannot read CSS variables. */
   private colors(): Colors {
     const c = this.config;
@@ -379,11 +402,11 @@ export class IridiaHouse extends IridiaCard<Config> {
       accent: rgb("var(--ir-accent)"),
       edge: rgb("var(--ir-edge)"),
       lights: rgb("var(--ir-lights)"),
-      solar: rgb(this.color("solar")),
-      grid: rgb(this.color("export")),
-      battery: rgb(this.color("battery")),
-      home: rgb(this.color("home")),
-      car: rgb(this.color("car")),
+      solar: rgb(this.tone("solar")),
+      grid: rgb(this.tone("grid")),
+      battery: rgb(this.tone("battery")),
+      home: rgb(this.tone("home")),
+      car: rgb(this.tone("car")),
       wall: rgb(this.color(c.wall_color, mix(tint, 10, "#ece6ff"))),
       roof: rgb(this.color(c.roof_color, mix(tint, 60, "#5a4a7c"))),
       bay: rgb(this.color(c.bay_color, mix(tint, 38, "#b9b0d4"))),
@@ -551,7 +574,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         icon: "mdi:solar-power",
         name: "Solar",
         value: show(p.solar),
-        color: this.color("solar"),
+        color: this.tone("solar"),
         entity: this.solar[0],
         active: p.solar >= least,
       });
@@ -567,7 +590,7 @@ export class IridiaHouse extends IridiaCard<Config> {
           .filter(Boolean)
           .join(" · "),
         brief: level === undefined ? undefined : `${formatNumber(this.hass, level, 0)}%`,
-        color: this.color("battery"),
+        color: this.tone("battery"),
         entity: c.battery ?? c.battery_level,
         active: does !== "Idle",
       });
@@ -581,7 +604,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         value: show(p.grid),
         note: flow,
         brief: flow,
-        color: this.color("export"),
+        color: this.tone("grid"),
         entity: c.grid ?? c.grid_export,
         active: Math.abs(p.grid) >= least,
       });
@@ -592,7 +615,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         icon: "mdi:home-lightning-bolt",
         name: "Home",
         value: show(p.home),
-        color: this.color("home"),
+        color: this.tone("home"),
         entity: c.home,
         active: p.home >= least,
       });
@@ -605,7 +628,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         name: "Car",
         value: show(p.car),
         note: status ?? (p.car >= least ? "Charging" : this.carHere() ? "There" : "Away"),
-        color: this.color("car"),
+        color: this.tone("car"),
         entity: c.car ?? c.car_here,
         active: p.car >= least,
       });
