@@ -93,7 +93,12 @@ export class LiveFlowView extends LitElement {
     if (this._native) {
       for (const k of changed.keys()) this._native[k] = (this as Record<string, unknown>)[k];
     }
-    if (changed.has("sections") || changed.has("lovelace")) this._observe();
+    if (changed.has("sections") || changed.has("lovelace")) {
+      this._observe();
+      // At once, before anything is painted: cards laid out too narrow first wrap their text letter
+      // by letter, and Safari can keep those tall rows after the card gets its real width.
+      this._place();
+    }
     this._schedule();
   }
 
@@ -114,6 +119,7 @@ export class LiveFlowView extends LitElement {
     if (!flow) return;
     flow.style.maxWidth = this._config.max_width ? `${this._config.max_width}px` : "";
     if (!flow.clientWidth) return;
+    flow.classList.add("placed");
     const width = this._steady.next(flow.clientWidth, performance.now());
     const gap = this._config.gap ?? (width < 700 ? 20 : 28);
     const columns = flowColumns(
@@ -207,6 +213,12 @@ export class LiveFlowView extends LitElement {
     }
     .item {
       position: absolute;
+      width: 100%;
+      /* The page can have no width yet, such as in an app that is still opening. */
+      min-width: 280px;
+    }
+    .placed > .item {
+      min-width: 0;
     }
   `;
 }
