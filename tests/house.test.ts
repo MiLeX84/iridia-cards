@@ -4,6 +4,7 @@ import {
   buildHouse,
   carIsHere,
   layPanels,
+  placeSigns,
   skyOf,
   wallLength,
   wallsBetween,
@@ -184,4 +185,38 @@ describe("the curves of the car", () => {
     }
     for (let x = 1.2; x < 4; x += 0.1) expect(f(x)).toBeCloseTo(3);
   });
+});
+
+describe("values on the walls", () => {
+  const has = { solar: true, grid: true, battery: true, car: true, showCar: false, heatPump: true };
+  const views = ["front_right", "front_left", "back_right", "back_left"] as const;
+  const sizes = [
+    { length: 12, depth: 7, wall_height: 2.4, roof_pitch: 35 },
+    { length: 9, depth: 8, wall_height: 5.2, roof_pitch: 40 },
+    { length: 20, depth: 10, wall_height: 3, roof_pitch: 20 },
+  ];
+  for (const size of sizes)
+    for (const view of views)
+      it(`fit and touch nothing: ${size.length} m, ${view}`, () => {
+        const house = buildHouse(size, has, view);
+        const signs = placeSigns(house, view);
+        expect(Object.keys(signs).sort()).toEqual(["battery", "car", "grid", "home"]);
+        const all = Object.values(signs);
+        for (const s of all) {
+          expect(s.h).toBeGreaterThanOrEqual(0.39);
+          expect(s.x).toBeGreaterThan(0);
+          expect(s.x + s.w).toBeLessThan(wallLength(house, s.wall));
+          for (const o of house.openings.filter((o) => o.wall === s.wall))
+            expect(
+              s.x >= o.at + o.width / 2 ||
+                s.x + s.w <= o.at - o.width / 2 ||
+                s.y >= o.sill + o.height ||
+                s.y + s.h <= o.sill,
+            ).toBe(true);
+          for (const t of all.filter((t) => t !== s && t.wall === s.wall))
+            expect(
+              s.x >= t.x + t.w || s.x + s.w <= t.x || s.y >= t.y + t.h || s.y + s.h <= t.y,
+            ).toBe(true);
+        }
+      });
 });

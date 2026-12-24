@@ -455,6 +455,7 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 | `openings` | Windows and doors. Empty: some that suit the size. | list, see below |  |
 | `panels` | Rows of solar panels. From the gutter up. Empty: two rows, when there is a solar sensor. | list, see below |  |
 | `equipment` | Things around the house. Without an entry, a thing shows when there is a sensor for it. | list, see below |  |
+| `car_value` | Value of the car. | `connected`, `always` | `connected` |
 
 ### Flags
 

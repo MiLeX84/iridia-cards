@@ -238,7 +238,7 @@ function thing(
 ): Thing {
   const len = wallLength(box, wall);
   const free = kind === "car";
-  const usual = { car: 2.6, gateway: 1.35, charger: 1.3 } as Partial<Record<ThingKind, number>>;
+  const usual = { car: 2.6, gateway: 1.35, charger: 1 } as Partial<Record<ThingKind, number>>;
   return {
     kind,
     wall,
@@ -269,6 +269,117 @@ export function layPanels(
     y += h + GAP * k;
     return row;
   });
+}
+
+/** A free part of a wall that can carry a value: its lower left corner and its size. */
+export interface Sign {
+  wall: Wall;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export type SignKind = "home" | "battery" | "grid" | "car";
+type Rect = [x0: number, x1: number, y0: number, y1: number];
+
+/** How wide a value is for its height. */
+const SHAPE = 1.65;
+
+/** Free places on the walls for the values, as large and as near to their things as possible. */
+export function placeSigns(house: House, view: View): Partial<Record<SignKind, Sign>> {
+  const { length: L, depth: D, wall: W, pitch } = house;
+  const seen = VIEWS[view];
+  const long = seen.find((w) => w === "front" || w === "back")!;
+  const taken: Record<Wall, Rect[]> = { front: [], back: [], left: [], right: [] };
+  for (const o of house.openings) {
+    // A bay is a wall of its own, too narrow to write on.
+    const m = 0.14;
+    taken[o.wall].push([
+      o.at - o.width / 2 - m,
+      o.at + o.width / 2 + m,
+      o.sill - m,
+      o.sill + o.height + m,
+    ]);
+  }
+  const thing = (kind: ThingKind) => house.things.find((t) => t.kind === kind);
+  const battery = thing("battery");
+  const gateway = thing("gateway");
+  const charger = thing("charger");
+  const pump = thing("heat_pump");
+  if (battery) {
+    taken[battery.wall].push([battery.at - 0.47, battery.at + 0.47, 0, 1.7]);
+    if (house.panels.length)
+      taken[battery.wall].push([battery.at - 0.12, battery.at + 0.12, 1.6, 99]);
+  }
+  if (pump) taken[pump.wall].push([pump.at - 0.55, pump.at + 0.55, 0, 1.05]);
+  if (gateway) {
+    taken[gateway.wall].push([gateway.at - 0.3, gateway.at + 0.3, 0, gateway.away + 0.42]);
+    if (battery?.wall === gateway.wall) {
+      const y = Math.min(1.42, gateway.away);
+      const [a, b] = [battery.at, gateway.at].sort((p, q) => p - q);
+      taken[gateway.wall].push([a, b, y - 0.1, y + 0.1]);
+    }
+  }
+  if (charger)
+    taken[charger.wall].push([charger.at - 0.25, charger.at + 0.25, 0, charger.away + 0.3]);
+
+  /** How high the wall can be seen: up to the gutter, or to the roof on a gable. */
+  const top = (w: Wall, x: number) =>
+    w === "front" || w === "back"
+      ? W - 0.32 * Math.tan(pitch) - 0.09
+      : W + Math.tan(pitch) * Math.min(x, D - x) - 0.12;
+  const find = (wall: Wall, h: number, near: [number, number], reach: number, shape = SHAPE) => {
+    const w = h * shape;
+    const len = wallLength(house, wall);
+    let best: Sign | undefined;
+    let least = reach;
+    for (let x = 0.12; x + w <= len - 0.12; x += 0.08)
+      for (let y = 0.24; y + h <= Math.min(top(wall, x), top(wall, x + w)); y += 0.08) {
+        if (taken[wall].some(([a, b, c, d]) => x < b && x + w > a && y < d && y + h > c)) continue;
+        const far = Math.hypot(x + w / 2 - near[0], y + h / 2 - near[1]);
+        if (far < least) {
+          least = far;
+          best = { wall, x, y, w, h };
+        }
+      }
+    return best;
+  };
+  const wish = (t: Thing, y: number, max: number, reach = 2.8) => ({
+    wall: t.wall,
+    near: [t.at, y] as [number, number],
+    max,
+    reach,
+  });
+  const out: Partial<Record<SignKind, Sign>> = {};
+  /** The signs of one group get the same size. */
+  const place = (group: [SignKind, ReturnType<typeof wish>][]) => {
+    if (!group.length) return;
+    for (let h = Math.min(...group.map(([, g]) => g.max)); h >= 0.4; h -= 0.05) {
+      const found: [SignKind, Sign][] = [];
+      for (const [kind, g] of group) {
+        const at = find(g.wall, h, g.near, g.reach, kind === "car" ? 2.2 : SHAPE);
+        if (!at) break;
+        found.push([kind, at]);
+        taken[at.wall].push([at.x - 0.1, at.x + at.w + 0.1, at.y, at.y + at.h]);
+      }
+      if (found.length === group.length) {
+        for (const [kind, at] of found) out[kind] = at;
+        return;
+      }
+      for (const [, at] of found) taken[at.wall].pop();
+    }
+    // Not all of them fit: each for itself.
+    if (group.length > 1) for (const one of group) place([one]);
+  };
+  place([
+    ...(battery ? [["battery", wish(battery, 2.3, 1.5)] as [SignKind, never]] : []),
+    ...(gateway ? [["grid", wish(gateway, gateway.away + 1, 1.5)] as [SignKind, never]] : []),
+  ]);
+  if (charger) place([["car", wish(charger, charger.away + 0.7, 0.9, 1.1)]]);
+  place([
+    ["home", { wall: long, near: [L * 0.55, Math.min(W, 2.6) / 2], max: 1.45, reach: L / 2 }],
+  ]);
+  return out;
 }
 
 const AWAY =

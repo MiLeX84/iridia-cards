@@ -50,6 +50,7 @@ import { buildCharger, CHARGER } from "./charger";
 import { buildGateway, GATEWAY } from "./gateway";
 import {
   layPanels,
+  placeSigns,
   VIEWS,
   wallsBetween,
   wallLength,
@@ -62,6 +63,7 @@ import {
   type Wall,
 } from "./model";
 import * as S from "./shaders";
+import { SignMesh, type Text } from "./sign";
 
 export type ColorName =
   | "tint"
@@ -102,15 +104,15 @@ export interface Live {
   sky: Sky;
   /** For each opening: how bright it is, 0 to 1. */
   lamps: number[];
+  /** What is written on the house. */
+  texts: Partial<Record<Spot, Text & { idle: boolean }>>;
 }
 
 export type Spot = "solar" | "grid" | "battery" | "home" | "car";
-export type Spots = Partial<Record<Spot, { x: number; y: number; seen: boolean }>>;
-/** A place on the house and the way it faces. */
-interface Mark {
-  at: Vector3;
-  out: Vector3;
-}
+/** Where the written values are on the canvas, in pixels, and whether they can be read. */
+export type Spots = Partial<
+  Record<Spot, { x: number; y: number; w: number; h: number; seen: boolean }>
+>;
 
 export interface SceneOptions {
   house: House;
@@ -118,7 +120,8 @@ export interface SceneOptions {
   colors: Colors;
   /** False draws only when something changes. */
   animate: boolean;
-  /** Where the things are on the canvas, in pixels, and whether they are in view. */
+  /** The font of the page. */
+  font: string;
   onSpots(spots: Spots): void;
 }
 
@@ -127,7 +130,6 @@ ColorManagement.enabled = false;
 
 const TILE = 0.32;
 const FOV = 34;
-const UP = new Vector3(0, 1, 0);
 /** The charger is small, so it is drawn a bit larger than it is. */
 const CHARGER_SIZE = 1.3;
 const rgb = (c: string) => new Color(c);
@@ -152,7 +154,8 @@ export class HouseScene {
   private readonly shaders: ShaderMaterial[] = [];
   private readonly flows: Flow[] = [];
   private readonly cables: { dots: Vector3[]; room: BufferAttribute }[] = [];
-  private readonly spots: Partial<Record<Spot, Mark>> = {};
+  private readonly signs: Partial<Record<Spot, SignMesh>> = {};
+  private shown: Spots = {};
   private readonly fitTo: Vector3[] = [];
   private readonly key = new DirectionalLight(0xffffff, 1);
   private readonly rim = new DirectionalLight(0xffffff, 1);
@@ -252,9 +255,23 @@ export class HouseScene {
     return new Vector3(...p).applyMatrix4(this.wallMatrix(w));
   }
 
-  private mark(w: Wall, p: P3): Mark {
-    const at = this.on(w, p);
-    return { at, out: this.on(w, [p[0], p[1], p[2] + 1]).sub(at) };
+  private sign(spot: Spot, at: Matrix4, w: number, h: number): void {
+    const ink = blend(this.c[spot], rgb("#ffffff"), 0.42);
+    const dark = spot === "solar" ? undefined : blend(this.c[spot], rgb("#0d0420"), 0.68);
+    const sign = new SignMesh(at, w, h, ink, dark, this.o.font);
+    this.signs[spot] = sign;
+    this.scene.add(sign.mesh);
+  }
+
+  /** The values are written on the walls, next to the things they belong to. */
+  private writing(): void {
+    for (const [spot, s] of Object.entries(placeSigns(this.o.house, this.o.view)))
+      this.sign(
+        spot as Spot,
+        this.wallMatrix(s.wall).multiply(new Matrix4().makeTranslation(s.x, s.y, 0.02)),
+        s.w,
+        s.h,
+      );
   }
 
   private build(): void {
@@ -324,6 +341,7 @@ export class HouseScene {
 
     this.background();
     this.wires();
+    this.writing();
     this.weather();
 
     const reach = Math.max(L, D);
@@ -585,13 +603,14 @@ export class HouseScene {
     const rail = blend(rgb("#050309"), this.c.tint, 0.25);
     const top = 0.13;
     let seed = 0;
-    let middle: Vector3 | undefined;
+    let written = false;
     for (const side of ["front", "back"] as const) {
       const rows = house.panels.filter((p) => p.side === side);
       if (!rows.length) continue;
       const m = this.slopeMatrix(side);
       q.matrix = s.matrix = m;
-      for (const p of layPanels(rows, house.length, this.slope)) {
+      const all = layPanels(rows, house.length, this.slope);
+      for (const p of all) {
         s.box(p.x, p.x + p.w, p.y, p.y + p.h, 0.06, top - 0.004, rail);
         seed = (seed * 0.754877 + 0.56984) % 1;
         q.add(
@@ -604,14 +623,19 @@ export class HouseScene {
           { seed, size: [p.w, p.h] },
         );
       }
-      middle ??= new Vector3(house.length / 2, this.slope * 0.55, top).applyMatrix4(m);
-    }
-    if (middle) {
-      const side = house.panels[0].side === "back" ? -1 : 1;
-      this.spots.solar = {
-        at: middle,
-        out: new Vector3(0, Math.cos(house.pitch), side * Math.sin(house.pitch)),
-      };
+      if (written || side !== house.panels[0].side) continue;
+      // Over the middle of the panels
+      written = true;
+      const lo = Math.min(...all.map((p) => p.y));
+      const hi = Math.max(...all.map((p) => p.y + p.h));
+      const h = Math.min(2.5, (hi - lo) * 0.62);
+      const w = Math.min(house.length * 0.8, h * 2.1);
+      const at = new Matrix4().makeTranslation(
+        (house.length - w) / 2,
+        (lo + hi - h) / 2,
+        top + 0.02,
+      );
+      this.sign("solar", m.clone().multiply(at), w, h);
     }
     const c = this.c;
     return new Mesh(
@@ -652,7 +676,6 @@ export class HouseScene {
       bar.name = "bar";
       bar.userData = { y0: 0.14, h: top - 0.2 };
       parts.add(bar);
-      this.spots.battery = this.mark(t.wall, [u, 0.06, 0.45]);
       this.fitTo.push(this.on(t.wall, [u, 0, 0.45]));
     } else if (t.kind === "heat_pump") {
       const w = 0.5;
@@ -697,7 +720,6 @@ export class HouseScene {
       this.tower = icon;
       // Where its cable goes into the ground
       s.box(u - 0.07, u + 0.07, 0, 0.07, 0.03, 0.17, blend(white, c.tint, 0.55));
-      this.spots.grid = this.mark(t.wall, [u, t.away, GATEWAY.depth]);
     } else parts.add(this.car(t));
   }
 
@@ -712,7 +734,6 @@ export class HouseScene {
       ),
     );
     g.name = "car";
-    this.spots.car = { at: this.on(t.wall, [t.at + 0.3, 1.5, t.away + 0.95]), out: UP };
     for (const x of [-2.2, 2.2]) this.fitTo.push(this.on(t.wall, [t.at + x, 0, t.away + 1.9]));
     return g;
   }
@@ -903,34 +924,19 @@ export class HouseScene {
     const hubY = battery ? 1.5 : (gateway?.away ?? 1.5) - 0.02;
     const hub = this.on(side, [at, hubY, z]);
 
-    // Out from under the panels, over the edge of the roof and straight down the wall
-    const row = house.panels[0];
-    if (row) {
-      const slopeOf = side === "front" || side === "back" ? side : (row.side as "front" | "back");
-      const m = this.slopeMatrix(slopeOf);
-      const onRoof = (x: number, y: number, up: number) => new Vector3(x, y, up).applyMatrix4(m);
-      const top = battery ? 1.62 : hubY;
-      const points: Vector3[] = [];
-      let column = at;
-      let out = 0.2;
-      if (slopeOf === side) {
-        out = this.over.eave + 0.08;
-        points.push(onRoof(at, 0.7, 0.05), onRoof(at, -0.1, 0.05));
-      } else {
-        // On a gable: at the place on the slope that is right above the inverter
-        const near = (side === "left") === (row.side === "back");
-        const half = house.depth / 2;
-        const from = Math.min(near ? at : house.depth - at, half - 0.3);
-        column = near ? from : house.depth - from;
-        const y = (from + this.over.eave) / Math.cos(house.pitch);
-        const x = onRoof(0, 0, 0).distanceTo(hub) < onRoof(L, 0, 0).distanceTo(hub) ? 0 : L;
-        const outward = x === 0 ? -1 : 1;
-        points.push(onRoof(x - outward * 0.7, y, 0.05), onRoof(x + outward * out, y, 0.05));
-      }
-      if (Math.abs(column - at) > 0.05) points.push(this.on(side, [column, top + 0.5, out]));
-      points.push(this.on(side, [at, Math.min(top + (column === at ? 0 : 0.35), W), out]));
-      if (column !== at) points.push(this.on(side, [at, top, out]));
-      this.wire(points, c.solar, (l) => l.solar);
+    // Out from under the roof and straight down to the inverter
+    if (house.panels.length) {
+      const top = battery ? 1.66 : hubY;
+      const roof =
+        side === "front" || side === "back"
+          ? W
+          : W + Math.tan(house.pitch) * Math.min(at, house.depth - at);
+      if (roof > top + 0.1)
+        this.wire(
+          [this.on(side, [at, roof, 0.1]), this.on(side, [at, top, 0.1])],
+          c.solar,
+          (l) => l.solar,
+        );
     }
 
     // Into the house, along the foot of the wall that is in view
@@ -949,7 +955,6 @@ export class HouseScene {
     }
     path.push(this.on(long, [u, low, 0.09]));
     this.wire(path, c.home, (l) => l.home);
-    this.spots.home = this.mark(long, [u + (fromLeft ? 0.6 : -0.6), low, 0.09]);
 
     if (gateway) {
       const g = gateway;
@@ -982,7 +987,6 @@ export class HouseScene {
           this.on(side, [at + dir * 0.75, y, 0.06]),
           this.on(side, [charger.at - dir * CHARGER.width * 0.6, y, 0.06]),
         ];
-        this.spots.car = this.mark(side, [charger.at, charger.away + half, 0.1]);
       } else {
         // Around the house, at the foot of its walls
         const { ahead, walls } = wallsBetween(house, side, at, charger.wall, charger.at);
@@ -996,11 +1000,9 @@ export class HouseScene {
           this.on(charger.wall, [charger.at, low, 0.09]),
           this.on(charger.wall, [charger.at, under, 0.06]),
         ];
-        this.spots.car = this.mark(charger.wall, [charger.at, charger.away + half, 0.1]);
       }
       this.wire(path, c.car, (l) => (l.carHere ? l.car : 0));
       if (car) {
-        this.spots.car = { at: this.on(car.wall, [car.at + 0.3, 1.5, car.away + 0.95]), out: UP };
         const before = this.scene.children.length;
         const port = this.on(car.wall, [car.at + 1.55, 0.86, car.away + 0.06]);
         const from = this.on(charger.wall, [charger.at, under, 0.1]);
@@ -1060,6 +1062,8 @@ export class HouseScene {
   update(live: Live): void {
     const first = !this.live;
     this.live = live;
+    for (const [k, sign] of Object.entries(this.signs) as [Spot, SignMesh][])
+      sign.write(live.texts[k], !!live.texts[k]?.idle, live.night);
     if (first || !this.o.animate) this.settle();
     this.draw();
   }
@@ -1249,14 +1253,11 @@ export class HouseScene {
     cam.aspect = aspect;
     cam.updateProjectionMatrix();
     const { back, toGable } = this.origin;
-    const start = (back ? Math.PI : 0) + toGable * 0.95;
+    const start = (back ? Math.PI : 0) + toGable * 0.77;
     const az = start + this.turn;
     const target = new Vector3(0, house.ridge * 0.4, 0);
-    const wide = this.size.x >= 760;
-    // The house gets the whole height. On a wide card the values stand at its sides.
-    const room = wide
-      ? { x: Math.max(0.4, 1 - 370 / this.size.x), top: 0.87, low: -0.88 }
-      : { x: 0.94, top: 0.55, low: -0.9 };
+    // The title and the weather stand in the upper corners, where the roof leaves room.
+    const room = { x: 0.96, top: 0.62, low: -0.9 };
     const p = new Vector3();
     const dir = new Vector3();
     const el = 0.2;
@@ -1303,17 +1304,29 @@ export class HouseScene {
       }
 
     this.bends();
+    this.look();
+  }
+
+  /** Finds the written values on the screen. */
+  private look(): void {
+    const p = new Vector3();
     const spots: Spots = {};
-    const off = this.turn - Math.round(this.turn / (2 * Math.PI)) * 2 * Math.PI;
-    for (const [k, { at, out }] of Object.entries(this.spots) as [Spot, Mark][]) {
-      const seen = Math.abs(off) < 0.2 && p.copy(cam.position).sub(at).dot(out) > 0;
-      p.copy(at).project(cam);
-      spots[k] = {
-        x: ((p.x + 1) / 2) * this.size.x,
-        y: ((1 - p.y) / 2) * this.size.y,
-        seen,
-      };
+    for (const [k, sign] of Object.entries(this.signs) as [Spot, SignMesh][]) {
+      p.copy(this.camera.position).sub(sign.corners[0]).normalize();
+      // From the side a text gets too narrow to read. The two limits keep it from flickering.
+      const seen = p.dot(sign.out) > (this.shown[k]?.seen ? 0.26 : 0.32);
+      const xs: number[] = [];
+      const ys: number[] = [];
+      for (const c of sign.corners) {
+        p.copy(c).project(this.camera);
+        xs.push(((p.x + 1) / 2) * this.size.x);
+        ys.push(((1 - p.y) / 2) * this.size.y);
+      }
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      spots[k] = { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y, seen };
     }
+    this.shown = spots;
     this.o.onSpots(spots);
   }
 

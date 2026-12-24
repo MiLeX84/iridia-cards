@@ -1,4 +1,4 @@
-import { css, html, nothing, svg, type PropertyValues } from "lit";
+import { css, html, nothing, type PropertyValues } from "lit";
 import { tappable, type Tappable } from "../core/actions";
 import {
   IridiaCard,
@@ -51,6 +51,7 @@ interface Config extends BaseConfig, HouseConfig {
   invert_grid: boolean;
   invert_battery: boolean;
   labels: boolean;
+  car_value: "connected" | "always";
   drag: boolean;
   show_car: boolean;
   falling: boolean;
@@ -148,15 +149,14 @@ interface Label {
   spot: Spot;
   icon: string;
   name: string;
-  value: string;
+  value: [amount: string, unit: string];
   note?: string;
+  /** The part of the note that is written on the house. */
+  brief?: string;
   color: string;
   entity?: string;
   active: boolean;
 }
-
-/** From this width on the values float in the picture instead of below it. */
-const WIDE = 760;
 
 export class IridiaHouse extends IridiaCard<Config> {
   static info: CardInfo = {
@@ -221,6 +221,15 @@ export class IridiaHouse extends IridiaCard<Config> {
       }),
       flag("show_car", "Car", true, "Off: only the charger, when there is a sensor for the car."),
       flag("labels", "Values", true),
+      choice(
+        "car_value",
+        "Value of the car",
+        [
+          ["connected", "While it is plugged in or charging"],
+          ["always", "Always"],
+        ],
+        "connected",
+      ),
       flag("falling", "Rain and snow", true, "When the weather entity says so."),
       flag("drag", "Turn by dragging", true),
       flag(
@@ -264,14 +273,13 @@ export class IridiaHouse extends IridiaCard<Config> {
   private look = "";
   private stale = true;
   private spots: Spots = {};
-  private wide = false;
   private problem?: string;
   private sizes?: ResizeObserver;
   private sight?: IntersectionObserver;
   private inView = false;
   private late?: ReturnType<typeof setTimeout>;
   private rest?: ReturnType<typeof setTimeout>;
-  private grip?: { x: number };
+  private grip?: { x: number; from: number; id: number };
 
   protected configured(): void {
     const c = this.config;
@@ -417,6 +425,7 @@ export class IridiaHouse extends IridiaCard<Config> {
             view: this.config.view,
             colors,
             animate: this.config.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches,
+            font: getComputedStyle(this).fontFamily || "sans-serif",
             onSpots: (spots) => {
               this.spots = spots;
               this.link();
@@ -467,10 +476,6 @@ export class IridiaHouse extends IridiaCard<Config> {
   private fit(stage: HTMLElement): void {
     const { clientWidth: w, clientHeight: h } = stage;
     this.scene?.resize(w, h, window.devicePixelRatio || 1);
-    if (w > 0 && w >= WIDE !== this.wide) {
-      this.wide = w >= WIDE;
-      this.requestUpdate();
-    }
   }
 
   // ── Values ───────────────────────────────────────────────────────────────
@@ -497,18 +502,30 @@ export class IridiaHouse extends IridiaCard<Config> {
     return carIsHere(c.car_here ? this.hass?.states[c.car_here]?.state : undefined);
   }
 
+  private get plugged(): boolean {
+    const c = this.config;
+    return carIsHere(this.hass?.states[c.car_status ?? c.car_here ?? ""]?.state ?? "off");
+  }
+
   private now(): Live {
     const c = this.config;
     const s = this.hass?.states ?? {};
     const night = s[c.sun]?.state === "below_horizon";
     const sky = skyOf(s[c.weather ?? ""]?.state);
     const p = this.power();
+    const labels = c.labels ? this.labels() : [];
     return {
       ...p,
+      texts: Object.fromEntries(
+        labels.map((l) => [
+          l.spot,
+          { value: l.value[0], unit: l.value[1], note: l.brief, idle: !l.active },
+        ]),
+      ),
       least: Math.max(1, c.tolerance),
       level: this.level,
       carHere: this.carHere() || p.car >= Math.max(50, c.tolerance),
-      plugged: carIsHere(s[c.car_status ?? c.car_here ?? ""]?.state ?? "off"),
+      plugged: this.plugged,
       heatPump: isRunning(s[c.heat_pump ?? ""], watts(this.hass, c.heat_pump)),
       night,
       sky: c.falling || sky === "clear" ? sky : "cloudy",
@@ -527,7 +544,7 @@ export class IridiaHouse extends IridiaCard<Config> {
     const c = this.config;
     const p = this.power();
     const least = c.tolerance;
-    const show = (w: number) => formatPower(this.hass, Math.abs(w), 1).join(" ");
+    const show = (w: number) => formatPower(this.hass, Math.abs(w), 1);
     const out: Label[] = [];
     const add = (l: Label) => out.push(l);
     if (this.solar.length)
@@ -551,22 +568,26 @@ export class IridiaHouse extends IridiaCard<Config> {
         note: [level === undefined ? "" : `${formatNumber(this.hass, level, 0)}%`, does]
           .filter(Boolean)
           .join(" · "),
+        brief: level === undefined ? undefined : `${formatNumber(this.hass, level, 0)}%`,
         color: this.color("battery"),
         entity: c.battery ?? c.battery_level,
         active: does !== "Idle",
       });
     }
-    if (c.grid ?? c.grid_export)
+    if (c.grid ?? c.grid_export) {
+      const flow = p.grid >= least ? "Importing" : p.grid <= -least ? "Exporting" : "Idle";
       add({
         spot: "grid",
         icon: "mdi:transmission-tower",
         name: "Grid",
         value: show(p.grid),
-        note: p.grid >= least ? "Importing" : p.grid <= -least ? "Exporting" : "Idle",
+        note: flow,
+        brief: flow,
         color: this.color("export"),
         entity: c.grid ?? c.grid_export,
         active: Math.abs(p.grid) >= least,
       });
+    }
     if (c.home || out.length)
       add({
         spot: "home",
@@ -577,7 +598,8 @@ export class IridiaHouse extends IridiaCard<Config> {
         entity: c.home,
         active: p.home >= least,
       });
-    if (c.car ?? c.car_here) {
+    const shown = c.car_value === "always" || this.plugged || p.car >= least;
+    if ((c.car ?? c.car_here) && shown) {
       const status = c.car_status ? withUnit(readValue(this.hass, c.car_status)) : undefined;
       add({
         spot: "car",
@@ -597,15 +619,20 @@ export class IridiaHouse extends IridiaCard<Config> {
 
   private down = (e: PointerEvent): void => {
     if (!this.config.drag || !this.scene || e.button) return;
-    this.grip = { x: e.clientX };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    this.grip = { x: e.clientX, from: e.clientX, id: e.pointerId };
     clearTimeout(this.rest);
   };
 
   private move = (e: PointerEvent): void => {
     if (!this.grip) return;
+    const stage = e.currentTarget as HTMLElement;
+    // Until it is clearly a drag, a tap on a value still counts.
+    if (!stage.hasPointerCapture(this.grip.id)) {
+      if (Math.abs(e.clientX - this.grip.from) < 6) return;
+      stage.setPointerCapture(this.grip.id);
+    }
     this.scene?.drag((this.grip.x - e.clientX) * 0.007);
-    this.grip = { x: e.clientX };
+    this.grip.x = e.clientX;
   };
 
   private up = (): void => {
@@ -616,57 +643,38 @@ export class IridiaHouse extends IridiaCard<Config> {
 
   // ── Drawing ──────────────────────────────────────────────────────────────
 
-  private label(l: Label, short = false) {
+  private label(l: Label) {
     return html`<button
-      class="pill-box ${l.spot} ${l.active ? "" : "idle"}"
+      class="pill-box ${l.active ? "" : "idle"}"
       data-spot=${l.spot}
       style="--c:${l.color}"
-      aria-label=${`${l.name}: ${l.value}${l.note ? `, ${l.note}` : ""}`}
+      aria-label=${`${l.name}: ${l.value.join(" ")}${l.note ? `, ${l.note}` : ""}`}
       ${this.press(tappable({ entity: l.entity } as Tappable))}
     >
       <ha-icon .icon=${l.icon}></ha-icon>
       <span class="txt">
-        <small class="one">${l.name}${short && l.note ? ` · ${l.note}` : ""}</small>
-        <b class="num">${l.value}</b>
-        ${l.note && !short ? html`<small class="one">${l.note}</small>` : nothing}
+        <small class="one name">${l.name}</small>
+        <b class="num">${l.value.join(" ")}</b>
+        ${l.note ? html`<small class="one">${l.note}</small>` : nothing}
       </span>
     </button>`;
   }
 
   /**
-   * Draws the thin lines from the values to their things. The values keep their places while
-   * the house turns, and the lines only show in the first view.
+   * A value that can be read on the house gets an unseen button over it. One that is turned
+   * away gets a floating tile.
    */
   private link(): void {
-    const stage = this.renderRoot.querySelector<HTMLElement>(".stage");
-    const box = stage?.getBoundingClientRect();
-    if (!box?.width) return;
-    const find = (spot: string) =>
-      this.renderRoot.querySelector<HTMLElement>(`.around [data-spot=${spot}]`);
-    for (const line of this.renderRoot.querySelectorAll<SVGPathElement>(".links path")) {
-      const spot = line.dataset.spot as Spot;
-      const at = this.spots[spot];
-      const pill = find(spot)?.getBoundingClientRect();
-      const show = !!at?.seen && !!pill;
-      line.classList.toggle("off", !show);
-      if (!at || !pill) continue;
-      const left = pill.left - box.left;
-      const right = left + pill.width;
-      const y = pill.top - box.top;
-      if (spot !== "home" && spot !== "battery") {
-        // From the side of the value, level and then up or down
-        const from = at.x < left ? left : right;
-        const mid = y + pill.height / 2;
-        const x = (from + at.x) / 2;
-        line.setAttribute("d", `M${from} ${mid}C${x} ${mid} ${x} ${at.y} ${at.x} ${at.y}`);
-      } else if (at.x > left + 14 && at.x < right - 14)
-        line.setAttribute("d", `M${at.x} ${y}L${at.x} ${at.y}`);
-      else {
-        // Out of the side of the value and up to the thing, with one bend
-        const from = at.x < left ? left : right;
-        const mid = y + pill.height / 2;
-        line.setAttribute("d", `M${from} ${mid}Q${at.x} ${mid} ${at.x} ${at.y}`);
-      }
+    for (const el of this.renderRoot.querySelectorAll<HTMLElement>(".float .pill-box")) {
+      const at = this.spots[el.dataset.spot as Spot];
+      el.classList.toggle("on-house", !!at?.seen);
+      for (const [k, v] of Object.entries({
+        left: at?.x,
+        top: at?.y,
+        width: at?.w,
+        height: at?.h,
+      }))
+        el.style.setProperty(k, at?.seen ? `${v}px` : "");
     }
   }
 
@@ -694,45 +702,33 @@ export class IridiaHouse extends IridiaCard<Config> {
     </button>`;
   }
 
-  /** The values at fixed places around the house. */
-  private around(labels: Label[]) {
-    const at = (...spots: Spot[]) =>
-      spots.flatMap((s) => labels.filter((l) => l.spot === s)).map((l) => this.label(l, true));
-    return html`<svg class="links" aria-hidden="true">
-        ${labels
-          // The car's line would cross the one of the grid; its colour says enough.
-          .filter((l) => l.spot !== "car")
-          .map((l) => svg`<path data-spot=${l.spot} style="--c:${l.color}"></path>`)}
-      </svg>
-      <div class="around top">${at("solar", "car")}</div>
-      <div class="around side">${at("grid")}</div>
-      <div class="around low">${at("home", "battery")}</div>`;
-  }
-
   protected body(): unknown {
     const c = this.config;
     const labels = c.labels ? this.labels() : [];
-    const pins = this.wide && !this.problem;
+    const at = (...spots: Spot[]) => labels.filter((l) => spots.includes(l.spot));
     return html`<div
         class="stage ${this.problem ? "none" : ""} ${c.drag ? "drag" : ""}"
         style=${c.height ? `--h:${c.height}px` : ""}
-        role="img"
-        aria-label=${`House. ${this.labels()
-          .map((l) => `${l.name} ${l.value}`)
-          .join(", ")}`}
+        role="group"
+        aria-label="House"
         @pointerdown=${this.down}
         @pointermove=${this.move}
         @pointerup=${this.up}
         @pointercancel=${this.up}
         @dblclick=${() => this.scene?.reset()}
       >
-        ${this.problem ? this.note(this.problem) : nothing}
+        ${
+          this.problem
+            ? this.note(this.problem)
+            : html`<div class="float left">
+                  ${at("car", "solar", "home").map((l) => this.label(l))}
+                </div>
+                <div class="float right">${at("battery", "grid").map((l) => this.label(l))}</div>`
+        }
       </div>
       ${
-        labels.length
-          ? pins
-            ? this.around(labels)
-            : html`<div class="row">${labels.map((l) => this.label(l))}</div>`
+        this.problem && labels.length
+          ? html`<div class="row">${labels.map((l) => this.label(l))}</div>`
           : nothing
       }`;
   }
@@ -778,11 +774,6 @@ export class IridiaHouse extends IridiaCard<Config> {
         margin: calc(var(--ir-pad) * -1) calc(var(--ir-pad) * -1) 0;
         min-height: var(--h, clamp(210px, 54cqw, 340px));
       }
-      @container (min-width: 760px) {
-        .stage {
-          min-height: var(--h, clamp(260px, 30cqw, 340px));
-        }
-      }
       .head + .body .stage {
         margin-top: calc(var(--ir-pad) * -1 - 12px - 34px);
       }
@@ -808,52 +799,67 @@ export class IridiaHouse extends IridiaCard<Config> {
         height: 100%;
         display: block;
       }
-      .links,
-      .around {
+      /* Tiles for the values that are turned away, in the lower corners */
+      .float {
         position: absolute;
         z-index: 2;
+        inset: 0;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: flex-start;
+        gap: 6px;
         pointer-events: none;
       }
-      .links {
-        inset: 0;
-        width: 100%;
-        height: 100%;
+      .float.right {
+        align-items: flex-end;
       }
-      .links path {
-        fill: none;
-        stroke: var(--c);
-        stroke-width: 1.5;
-        opacity: 0.7;
-        transition: opacity 0.3s ease;
-      }
-      .links path.off {
-        opacity: 0;
-      }
-      .around {
-        display: flex;
-        gap: 10px;
-      }
-      .top,
-      .low {
-        inset-inline: max(var(--ir-pad), 50% - 560px);
-        justify-content: space-between;
-      }
-      /* Below the title and the weather */
-      .top {
-        top: 58px;
-      }
-      .side {
-        top: 50%;
-        right: max(var(--ir-pad), 50% - 560px);
-        translate: 0 calc(-50% + 14px);
-      }
-      .low {
-        bottom: var(--ir-pad);
-      }
-      .around .pill-box {
+      .float .pill-box {
         pointer-events: auto;
         white-space: nowrap;
-        box-shadow: 0 0 16px color-mix(in srgb, var(--c) 26%, transparent);
+        animation: arrive 0.25s ease;
+      }
+      .float .pill-box:not(.on-house) {
+        cursor: pointer;
+        gap: 6px;
+        padding: 3px 10px 3px 7px;
+        border-radius: 99px;
+      }
+      .float .pill-box:not(.on-house) small {
+        display: none;
+      }
+      .float .pill-box ha-icon {
+        --mdc-icon-size: 18px;
+      }
+      .float .txt b {
+        font-size: 14px;
+      }
+      .float .pill-box.on-house {
+        position: absolute;
+        padding: 0;
+        opacity: 0;
+        animation: none;
+        cursor: inherit;
+      }
+      .float .pill-box.on-house:focus-visible {
+        opacity: 1;
+        background: none;
+        box-shadow: none;
+      }
+      .on-house > * {
+        display: none;
+      }
+      @keyframes arrive {
+        from {
+          opacity: 0;
+          translate: 0 8px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .float .pill-box {
+          animation: none;
+        }
       }
       .pill-box {
         display: flex;
