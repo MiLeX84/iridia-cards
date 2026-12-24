@@ -30,12 +30,12 @@ function rounded(w: number, h: number, r: number): Shape {
 }
 
 /** A lattice tower with three arms, in lines. */
-function tower(color: Color): CanvasTexture {
+function tower(): CanvasTexture {
   const n = 256;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = n;
   const c = canvas.getContext("2d")!;
-  c.strokeStyle = `#${color.getHexString()}`;
+  c.strokeStyle = "#fff";
   c.lineWidth = 13;
   c.lineCap = c.lineJoin = "round";
   const line = (...p: [number, number][]) => {
@@ -55,8 +55,8 @@ function tower(color: Color): CanvasTexture {
   return t;
 }
 
-/** Its middle is at the origin and it stands out along z. `cover` is linear, `light` is not. */
-export function buildGateway(cover: Color, light: Color): { box: Group; icon: MeshBasicMaterial } {
+/** Its middle is at the origin and it stands out along z. `cover` is linear. */
+export function buildGateway(cover: Color): { box: Group; icon: MeshBasicMaterial } {
   const { width, height, depth } = GATEWAY;
   const g = new Group();
   const bevel = 0.012;
@@ -77,7 +77,7 @@ export function buildGateway(cover: Color, light: Color): { box: Group; icon: Me
   solid(width * 0.94, height * 0.96, 0.13, 0.03, cover.clone().multiplyScalar(0.4), 0);
   solid(width, height, depth - 0.12, 0.04, cover, 0.12);
   const icon = new MeshBasicMaterial({
-    map: tower(light),
+    map: tower(),
     transparent: true,
     toneMapped: false,
     depthWrite: false,

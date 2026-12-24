@@ -71,6 +71,7 @@ export type ColorName =
   | "edge"
   | "solar"
   | "grid"
+  | "gridIn"
   | "battery"
   | "home"
   | "car"
@@ -124,6 +125,8 @@ export interface SceneOptions {
   font: string;
   /** Pixels to keep free below the house. */
   foot: number;
+  /** Pixels at the top for the title and the line below it. */
+  head: number;
   /** Watts of solar power at which the panels glow fully. */
   peak: number;
   onSpots(spots: Spots): void;
@@ -163,6 +166,11 @@ export class HouseScene {
   /** How strongly the panels glow, 0 to 1, and how far their waves have come. */
   private sun = 0;
   private glide = 0;
+  /** The colour of the grid: one for taking, one for giving. */
+  private readonly gridNow = new Color();
+  /** Above zero: the battery charges. */
+  private charge = 0;
+  private beat = 0;
   private readonly fitTo: Vector3[] = [];
   private readonly key = new DirectionalLight(0xffffff, 1);
   private readonly rim = new DirectionalLight(0xffffff, 1);
@@ -171,7 +179,7 @@ export class HouseScene {
   private carParts: Object3D[] = [];
   private fans: Object3D[] = [];
   private bolt?: ShaderMaterial;
-  private bars: { mesh: Object3D; y0: number; h: number }[] = [];
+  private bar?: ShaderMaterial;
   private tower?: MeshBasicMaterial;
   private dist = 0;
   private fitted = "";
@@ -263,7 +271,7 @@ export class HouseScene {
   }
 
   private sign(spot: Spot, at: Matrix4, w: number, h: number): void {
-    const sign = new SignMesh(at, w, h, this.c[spot], this.o.font);
+    const sign = new SignMesh(at, w, h, this.o.font);
     this.signs[spot] = sign;
     this.scene.add(sign.mesh);
   }
@@ -366,8 +374,6 @@ export class HouseScene {
       root.traverse((x) => {
         if (x.name === "car") this.carParts.push(x);
         else if (x.name === "fan") this.fans.push(x);
-        else if (x.name === "bar")
-          this.bars.push({ mesh: x, y0: x.userData.y0 as number, h: x.userData.h as number });
       });
   }
 
@@ -747,13 +753,20 @@ export class HouseScene {
         s.box(u - w, u + w, 0.06 + i * each, 0.04 + (i + 1) * each, 0.05, 0.42, white);
       const top = 0.06 + 4 * each;
       s.box(u - w, u + w, top, top + 0.44, 0.05, 0.42, blend(white, c.tint, 0.18));
-      s.box(u - 0.07, u + 0.07, 0.12, top - 0.04, 0.42, 0.435, rgb("#0b0716"));
-      const bar = new Mesh(new BoxGeometry(0.1, 1, 0.02), this.glow(c.battery));
+      const empty = rgb("#0b0716");
+      s.box(u - 0.11, u + 0.11, 0.1, top - 0.02, 0.42, 0.435, empty);
+      this.bar = this.shader(S.BAR_VERT, S.BAR_FRAG, {
+        color: c.battery,
+        empty: blend(empty, c.battery, 0.14),
+        fill: 0.5,
+        flow: 0,
+        beat: 0,
+      });
+      const tall = top - 0.2;
+      const bar = new Mesh(new BoxGeometry(0.16, tall, 0.02), this.bar);
       const at = this.on(t.wall, [u, 0, 0.445]);
       bar.applyMatrix4(new Matrix4().extractRotation(m));
-      bar.position.set(at.x, 0.5, at.z);
-      bar.name = "bar";
-      bar.userData = { y0: 0.14, h: top - 0.2 };
+      bar.position.set(at.x, 0.14 + tall / 2, at.z);
       parts.add(bar);
       this.fitTo.push(this.on(t.wall, [u, 0, 0.45]));
     } else if (t.kind === "heat_pump") {
@@ -793,7 +806,7 @@ export class HouseScene {
       );
       parts.add(box);
     } else if (t.kind === "gateway") {
-      const { box, icon } = buildGateway(white.clone().convertSRGBToLinear(), c.grid);
+      const { box, icon } = buildGateway(white.clone().convertSRGBToLinear());
       box.applyMatrix4(m.clone().multiply(new Matrix4().makeTranslation(u, t.away, 0)));
       parts.add(box);
       this.tower = icon;
@@ -1032,7 +1045,7 @@ export class HouseScene {
       const g = gateway;
       const under = g.away - GATEWAY.height / 2;
       const ground = [this.on(g.wall, [g.at, 0.04, 0.1]), this.on(g.wall, [g.at, under, 0.1])];
-      this.wire(ground, c.grid, (l) => l.grid);
+      this.wire(ground, this.gridNow, (l) => l.grid);
       if (battery) {
         const dir = Math.sign(g.at - at) || 1;
         const y = Math.min(1.42, g.away);
@@ -1041,7 +1054,7 @@ export class HouseScene {
             this.on(g.wall, [g.at - (dir * GATEWAY.width) / 2, y, 0.1]),
             this.on(side, [at + dir * 0.42, y, 0.1]),
           ],
-          c.grid,
+          this.gridNow,
           (l) => l.grid,
         );
       }
@@ -1135,7 +1148,7 @@ export class HouseScene {
     const first = !this.live;
     this.live = live;
     for (const [k, sign] of Object.entries(this.signs) as [Spot, SignMesh][])
-      sign.write(live.texts[k]);
+      sign.write(live.texts[k], this.c[k === "grid" && live.grid >= live.least ? "gridIn" : k]);
     if (first || !this.o.animate) this.settle();
     this.draw();
   }
@@ -1213,6 +1226,7 @@ export class HouseScene {
       l.sky === "rain" ||
       l.sky === "snow" ||
       l.heatPump ||
+      Math.abs(l.battery) >= l.least ||
       this.flows.some((f) => Math.abs(f.amount(l)) >= l.least)
     );
   }
@@ -1243,6 +1257,7 @@ export class HouseScene {
       if (u.power) u.power.value = this.sun;
       if (u.phase && u.tap) u.phase.value = this.glide;
     }
+    this.gridNow.lerp(this.c[l.grid >= l.least ? "gridIn" : "grid"], dt ? slow : 1);
     for (const f of this.flows) {
       const w = f.amount(l);
       const goal = Math.abs(w) >= l.least ? 1 : 0;
@@ -1267,18 +1282,27 @@ export class HouseScene {
     if (this.tower) {
       const goal = Math.abs(l.grid) >= l.least ? 1 : 0.45;
       this.tower.opacity += (goal - this.tower.opacity) * (dt ? slow : 1);
+      this.tower.color.copy(this.gridNow).convertSRGBToLinear();
     }
     if (this.bolt) {
       const full =
-        l.car >= l.least ? 0.85 + 0.15 * Math.sin(this.time * 2.4) : l.plugged ? 0.6 : 0.3;
+        Math.abs(l.car) >= l.least
+          ? 0.85 + 0.15 * Math.sin(this.time * 2.4)
+          : l.plugged
+            ? 0.6
+            : 0.3;
       const u = this.bolt.uniforms.on;
       u.value += (full - (u.value as number)) * (dt ? slow : 1);
     }
     for (const f of this.fans) if (l.heatPump) f.rotation.z -= dt * 7;
-    for (const b of this.bars) {
-      const share = Math.max(0.02, (l.level ?? 50) / 100);
-      b.mesh.scale.y = b.h * share;
-      b.mesh.position.y = b.y0 + (b.h * share) / 2;
+    if (this.bar) {
+      const u = this.bar.uniforms;
+      const goal = Math.abs(l.battery) < l.least ? 0 : -Math.sign(l.battery);
+      this.charge += (goal - this.charge) * (this.o.animate && dt ? ease(1.8) : 1);
+      this.beat = this.o.animate ? (this.beat + dt * 0.45) % 1 : 0.4;
+      u.fill.value = Math.max(0.02, (l.level ?? 50) / 100);
+      u.flow.value = this.charge;
+      u.beat.value = this.beat;
     }
     if (this.rain) this.rain.visible = l.sky === "rain";
     if (this.snow) this.snow.visible = l.sky === "snow";
@@ -1335,7 +1359,8 @@ export class HouseScene {
     const target = new Vector3(0, house.ridge * 0.4, 0);
     // The title and the weather stand in the upper corners, where the roof leaves room.
     const foot = this.o.foot;
-    const room = { x: 0.96, top: 0.62, low: foot ? (2 * foot) / this.size.y - 1 : -0.9 };
+    const upper = Math.min(0.62, 1 - (2 * this.o.head) / this.size.y);
+    const room = { x: 0.96, top: upper, low: foot ? (2 * foot) / this.size.y - 1 : -0.9 };
     const p = new Vector3();
     const dir = new Vector3();
     const el = 0.2;
@@ -1346,7 +1371,7 @@ export class HouseScene {
       cam.updateMatrixWorld();
     };
     // One distance that fits from every side, so the house only turns and never moves.
-    const fit = `${aspect} ${room.low}`;
+    const fit = `${aspect} ${room.low} ${room.top}`;
     if (this.fitted !== fit) {
       this.fitted = fit;
       this.dist = Math.max(house.length, house.depth) * 2;

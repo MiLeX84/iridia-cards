@@ -463,10 +463,12 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 |---|---|---|---|
 | `show_car` | Car. Off: only the charger, when there is a sensor for the car. | `true` or `false` | `true` |
 | `labels` | Values. | `true` or `false` | `true` |
+| `status` | Line that says what goes on. Such as: Solar covers the house, battery charging. | `true` or `false` | `true` |
 | `falling` | Rain and snow. When the weather entity says so. | `true` or `false` | `true` |
 | `drag` | Turn by dragging. | `true` or `false` | `true` |
 | `invert_grid` | Turn grid around. When your sensor is below zero while you take power. | `true` or `false` | `false` |
 | `invert_battery` | Turn battery around. When your sensor is above zero while it charges. | `true` or `false` | `false` |
+| `invert_car` | Turn car around. When your sensor is below zero while the car charges. | `true` or `false` | `false` |
 
 ### Look
 
@@ -476,7 +478,8 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 | `tolerance` | No flow below. | number (W) | `15` |
 | `solar_peak` | Solar power at full glow. The panels glow more the more they give. Empty: 400 W for each panel. | number (W) |  |
 | `solar_color` | Solar power. | colour |  |
-| `grid_color` | Grid power. | colour |  |
+| `grid_color` | Power to the grid. | colour |  |
+| `import_color` | Power from the grid. | colour |  |
 | `battery_color` | Battery power. | colour |  |
 | `home_color` | Home power. | colour |  |
 | `car_value_color` | Car power. | colour |  |

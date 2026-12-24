@@ -13,8 +13,6 @@ import {
 export interface Text {
   value: string;
   unit: string;
-  /** A short second line. */
-  note?: string;
 }
 
 export class SignMesh {
@@ -29,9 +27,8 @@ export class SignMesh {
   /** `at` goes from (right, up, outwards) at the lower left corner to the world. */
   constructor(
     at: Matrix4,
-    private readonly w: number,
-    private readonly h: number,
-    private readonly ink: Color,
+    w: number,
+    h: number,
     private readonly font: string,
   ) {
     this.canvas.height = 320;
@@ -60,8 +57,9 @@ export class SignMesh {
   }
 
   /** Returns whether anything changed. */
-  write(text: Text | undefined): boolean {
-    const key = text ? JSON.stringify(text) : "";
+  write(text: Text | undefined, ink: Color): boolean {
+    const color = `#${ink.getHexString()}`;
+    const key = text ? JSON.stringify([text, color]) : "";
     this.mesh.visible = !!text;
     if (key === this.drawn) return false;
     this.drawn = key;
@@ -70,21 +68,19 @@ export class SignMesh {
     const c = canvas.getContext("2d")!;
     const { width, height } = canvas;
     c.clearRect(0, 0, width, height);
-    const color = `#${this.ink.getHexString()}`;
-    const note = this.h >= 0.75 ? text.note : undefined;
     const face = (size: number, weight = 700) => `${weight} ${size}px ${this.font}`;
     const wide = (t: string, size: number) => {
       c.font = face(size);
       return c.measureText(t).width;
     };
     const room = width - 44;
-    let big = note ? 210 : 270;
+    let big = 270;
     const unit = 0.52;
     const all = wide(text.value, big) + wide(` ${text.unit}`, big * unit);
     big *= Math.min(1, room / all);
     const left = (width - all * Math.min(1, room / all)) / 2;
     c.textBaseline = "alphabetic";
-    const low = note ? height - 32 : height / 2 + big * 0.36;
+    const low = height / 2 + big * 0.36;
     const put = (t: string, x: number, y: number, size: number) => {
       c.font = face(size);
       c.fillStyle = color;
@@ -101,10 +97,6 @@ export class SignMesh {
     const end = wide(text.value, big);
     put(text.value, left, low, big);
     put(` ${text.unit}`, left + end, low, big * unit);
-    if (note) {
-      const size = 92 * Math.min(1, room / wide(note, 92));
-      put(note, (width - wide(note, size)) / 2, low - big * 0.72 - 20, size);
-    }
     this.texture.needsUpdate = true;
     return true;
   }

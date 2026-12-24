@@ -124,6 +124,34 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`;
 
+/** The charge of the battery. While it charges light climbs to the top, while it gives it sinks. */
+export const BAR_VERT = `
+varying float y;
+void main() { y = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+
+export const BAR_FRAG = `
+varying float y;
+uniform vec3 color, empty;
+uniform float fill, flow, beat;
+void main() {
+  float up = max(flow, 0.0);
+  float down = max(-flow, 0.0);
+  float soft = max(fwidth(y), 0.004);
+  float full = 1.0 - smoothstep(fill - soft, fill + soft, y);
+  // The next part fills up again and again
+  float rise = mix(fill, 1.0, smoothstep(0.0, 0.75, beat));
+  float next = (1.0 - smoothstep(rise - soft, rise + soft, y)) * (1.0 - smoothstep(0.75, 1.0, beat));
+  // or the top part runs down
+  float sink = fill - min(fill, 0.34) * smoothstep(0.0, 0.8, beat);
+  float gone = smoothstep(sink - soft, sink + soft, y) * (1.0 - smoothstep(0.85, 1.0, beat));
+  float s = fract(y * 1.5 - beat * sign(flow));
+  float wave = flow > 0.0 ? pow(s, 3.0) * smoothstep(1.0, 0.85, s) : pow(1.0 - s, 3.0) * smoothstep(0.0, 0.15, s);
+  float lit = full * (1.0 - 0.7 * gone * down) + (1.0 - full) * next * up * 0.55;
+  vec3 c = mix(empty, color, lit);
+  c += (color * 0.4 + 0.35) * wave * full * (up + down * (1.0 - gone));
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
 /** The light that the panels throw on the roof around them. */
 export const AURA_VERT = `
 varying vec2 p;

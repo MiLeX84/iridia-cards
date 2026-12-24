@@ -32,6 +32,7 @@ import {
   type View,
 } from "../house/model";
 import type { Colors, HouseScene, Live, Spot, Spots } from "../house/scene";
+import { story, wayOf, type Way } from "../house/story";
 import { watts } from "./flow";
 
 interface Config extends BaseConfig, HouseConfig {
@@ -50,7 +51,9 @@ interface Config extends BaseConfig, HouseConfig {
   sun: string;
   invert_grid: boolean;
   invert_battery: boolean;
+  invert_car: boolean;
   labels: boolean;
+  status: boolean;
   car_value: "connected" | "always";
   drag: boolean;
   show_car: boolean;
@@ -68,6 +71,7 @@ interface Config extends BaseConfig, HouseConfig {
   charger_color?: string;
   solar_color?: string;
   grid_color?: string;
+  import_color?: string;
   battery_color?: string;
   home_color?: string;
   car_value_color?: string;
@@ -157,8 +161,9 @@ interface Label {
   name: string;
   value: [amount: string, unit: string];
   note?: string;
-  /** The part of the note that is written on the house. */
-  brief?: string;
+  /** For the small labels below the house. */
+  way?: Way;
+  extra?: string;
   color: string;
   entity?: string;
   active: boolean;
@@ -227,6 +232,12 @@ export class IridiaHouse extends IridiaCard<Config> {
       }),
       flag("show_car", "Car", true, "Off: only the charger, when there is a sensor for the car."),
       flag("labels", "Values", true),
+      flag(
+        "status",
+        "Line that says what goes on",
+        true,
+        "Such as: Solar covers the house, battery charging.",
+      ),
       choice(
         "car_value",
         "Value of the car",
@@ -250,6 +261,12 @@ export class IridiaHouse extends IridiaCard<Config> {
         false,
         "When your sensor is above zero while it charges.",
       ),
+      flag(
+        "invert_car",
+        "Turn car around",
+        false,
+        "When your sensor is below zero while the car charges.",
+      ),
       ...commonOptions,
       number("height", "Height of the picture", 160, 1200, {
         unit: "px",
@@ -263,7 +280,8 @@ export class IridiaHouse extends IridiaCard<Config> {
         help: "The panels glow more the more they give. Empty: 400 W for each panel.",
       }),
       paint("solar_color", "Solar power"),
-      paint("grid_color", "Grid power"),
+      paint("grid_color", "Power to the grid"),
+      paint("import_color", "Power from the grid"),
       paint("battery_color", "Battery power"),
       paint("home_color", "Home power"),
       paint("car_value_color", "Car power"),
@@ -387,6 +405,11 @@ export class IridiaHouse extends IridiaCard<Config> {
     return this.color(own, this.color(spot === "grid" ? "export" : spot));
   }
 
+  private get importTone(): string {
+    const c = this.config;
+    return this.color(c.import_color, c.grid_color ? this.tone("grid") : this.color("import"));
+  }
+
   /** Colours as rgb, since the scene cannot read CSS variables. */
   private colors(): Colors {
     const c = this.config;
@@ -410,6 +433,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       lights: rgb("var(--ir-lights)"),
       solar: rgb(this.tone("solar")),
       grid: rgb(this.tone("grid")),
+      gridIn: rgb(this.importTone),
       battery: rgb(this.tone("battery")),
       home: rgb(this.tone("home")),
       car: rgb(this.tone("car")),
@@ -455,7 +479,8 @@ export class IridiaHouse extends IridiaCard<Config> {
             colors,
             animate: this.config.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches,
             font: getComputedStyle(this).fontFamily || "sans-serif",
-            foot: this.config.labels ? 37 : 0,
+            foot: this.config.labels ? 52 : 0,
+            head: this.config.status ? 68 : 0,
             peak:
               this.config.solar_peak ||
               Math.max(1000, 400 * this.house.panels.reduce((t, p) => t + p.count, 0)),
@@ -516,12 +541,12 @@ export class IridiaHouse extends IridiaCard<Config> {
   private power() {
     const c = this.config;
     const h = this.hass;
-    const solar = this.solar.reduce((t, id) => t + (watts(h, id) ?? 0), 0);
+    const solar = this.solar.reduce((t, id) => t + Math.max(0, watts(h, id) ?? 0), 0);
     const grid =
       (watts(h, c.grid) ?? 0) * (c.invert_grid ? -1 : 1) - Math.abs(watts(h, c.grid_export) ?? 0);
     const battery = (watts(h, c.battery) ?? 0) * (c.invert_battery ? -1 : 1);
-    const car = Math.max(0, watts(h, c.car) ?? 0);
-    const home = watts(h, c.home) ?? Math.max(0, solar + grid + battery - car);
+    const car = (watts(h, c.car) ?? 0) * (c.invert_car ? -1 : 1);
+    const home = Math.max(0, watts(h, c.home) ?? solar + grid + battery - car);
     return { solar, grid, battery, home, car };
   }
 
@@ -550,11 +575,11 @@ export class IridiaHouse extends IridiaCard<Config> {
     return {
       ...p,
       texts: Object.fromEntries(
-        labels.map((l) => [l.spot, { value: l.value[0], unit: l.value[1], note: l.brief }]),
+        labels.map((l) => [l.spot, { value: l.value[0], unit: l.value[1] }]),
       ),
       least: Math.max(1, c.tolerance),
       level: this.level,
-      carHere: this.carHere() || p.car >= Math.max(50, c.tolerance),
+      carHere: this.carHere() || Math.abs(p.car) >= Math.max(50, c.tolerance),
       plugged: this.plugged,
       heatPump: isRunning(s[c.heat_pump ?? ""], watts(this.hass, c.heat_pump)),
       night,
@@ -589,33 +614,34 @@ export class IridiaHouse extends IridiaCard<Config> {
       });
     if (c.battery ?? c.battery_level) {
       const level = this.level;
-      const does = p.battery >= least ? "Discharging" : p.battery <= -least ? "Charging" : "Idle";
+      const way = wayOf("battery", p.battery, least);
+      const does = way?.word ?? "Idle";
+      const extra = level === undefined ? undefined : `${formatNumber(this.hass, level, 0)}%`;
       add({
         spot: "battery",
         icon: does === "Charging" ? "mdi:battery-charging" : "mdi:battery",
         name: "Battery",
         value: show(p.battery),
-        note: [level === undefined ? "" : `${formatNumber(this.hass, level, 0)}%`, does]
-          .filter(Boolean)
-          .join(" · "),
-        brief: level === undefined ? undefined : `${formatNumber(this.hass, level, 0)}%`,
+        note: [extra, does].filter(Boolean).join(" · "),
+        way,
+        extra,
         color: this.tone("battery"),
         entity: c.battery ?? c.battery_level,
-        active: does !== "Idle",
+        active: !!way,
       });
     }
     if (c.grid ?? c.grid_export) {
-      const flow = p.grid >= least ? "Importing" : p.grid <= -least ? "Exporting" : "Idle";
+      const way = wayOf("grid", p.grid, least);
       add({
         spot: "grid",
         icon: "mdi:transmission-tower",
         name: "Grid",
         value: show(p.grid),
-        note: flow,
-        brief: flow,
-        color: this.tone("grid"),
+        note: way?.word ?? "Idle",
+        way,
+        color: p.grid >= least ? this.importTone : this.tone("grid"),
         entity: c.grid ?? c.grid_export,
-        active: Math.abs(p.grid) >= least,
+        active: !!way,
       });
     }
     if (c.home || out.length)
@@ -628,18 +654,20 @@ export class IridiaHouse extends IridiaCard<Config> {
         entity: c.home,
         active: p.home >= least,
       });
-    const shown = c.car_value === "always" || this.plugged || p.car >= least;
+    const shown = c.car_value === "always" || this.plugged || Math.abs(p.car) >= least;
     if ((c.car ?? c.car_here) && shown) {
       const status = c.car_status ? withUnit(readValue(this.hass, c.car_status)) : undefined;
+      const way = wayOf("car", p.car, least);
       add({
         spot: "car",
         icon: "mdi:car-electric",
         name: "Car",
         value: show(p.car),
-        note: status ?? (p.car >= least ? "Charging" : this.carHere() ? "There" : "Away"),
+        note: status ?? way?.word ?? (this.carHere() ? "There" : "Away"),
+        way: way ?? (c.car_status && this.plugged ? { word: "Plugged in" } : undefined),
         color: this.tone("car"),
         entity: c.car ?? c.car_here,
-        active: p.car >= least,
+        active: !!way,
       });
     }
     return out;
@@ -673,7 +701,8 @@ export class IridiaHouse extends IridiaCard<Config> {
 
   // ── Drawing ──────────────────────────────────────────────────────────────
 
-  private label(l: Label) {
+  /** `below`: the small ones under the house. */
+  private label(l: Label, below = false) {
     return html`<button
       class="pill-box ${l.active ? "" : "idle"}"
       data-spot=${l.spot}
@@ -684,10 +713,47 @@ export class IridiaHouse extends IridiaCard<Config> {
       <ha-icon .icon=${l.icon}></ha-icon>
       <span class="txt">
         <small class="one name">${l.name}</small>
-        <b class="num">${l.value.join(" ")}</b>
-        ${l.note ? html`<small class="one">${l.note}</small>` : nothing}
+        <b class="num">${below && !l.active ? "Idle" : l.value.join(" ")}</b>
+        ${
+          below
+            ? l.way || l.extra
+              ? html`<small class="does">
+                  ${
+                    l.way
+                      ? html`<span class="way">
+                          ${l.way.arrow ? html`<ha-icon .icon=${`mdi:arrow-${l.way.arrow}`}></ha-icon>` : nothing}${l.way.word}
+                        </span>`
+                      : nothing
+                  }
+                  ${l.extra ? html`<span class="more">${l.extra}</span>` : nothing}
+                </small>`
+              : nothing
+            : l.note
+              ? html`<small class="one">${l.note}</small>`
+              : nothing
+        }
       </span>
     </button>`;
+  }
+
+  /** One line that says what goes on. */
+  private status() {
+    const c = this.config;
+    if (!c.status || !(c.grid ?? c.grid_export ?? c.battery ?? this.solar[0])) return nothing;
+    const grid = watts(this.hass, c.grid) ?? watts(this.hass, c.grid_export);
+    const s = story(
+      this.power(),
+      c.tolerance,
+      (w) => formatPower(this.hass, Math.abs(w), 1).join(" "),
+      grid !== undefined,
+    );
+    const tone =
+      s.tone === "import"
+        ? this.importTone
+        : s.tone && this.tone(s.tone === "export" ? "grid" : s.tone);
+    return html`<p class="says" style=${tone ? `--c:${tone}` : ""}>
+      <b>${s.lead}</b>${s.rest ? `, ${s.rest}` : ""}
+    </p>`;
   }
 
   /** A tap on a value that is written on the house counts too. */
@@ -747,7 +813,8 @@ export class IridiaHouse extends IridiaCard<Config> {
         ${
           this.problem
             ? this.note(this.problem)
-            : html`${labels.map(
+            : html`${this.status()}
+                ${labels.map(
                   (l) =>
                     html`<i
                       class="spot"
@@ -758,13 +825,14 @@ export class IridiaHouse extends IridiaCard<Config> {
                     ></i>`,
                 )}
                 <div class="float">
-                  ${at("solar", "home", "car", "battery", "grid").map((l) => this.label(l))}
+                  ${at("solar", "home", "car", "battery", "grid").map((l) => this.label(l, true))}
                 </div>`
         }
       </div>
       ${
         this.problem && labels.length
-          ? html`<div class="row">${labels.map((l) => this.label(l))}</div>`
+          ? html`${this.status()}
+              <div class="row">${labels.map((l) => this.label(l))}</div>`
           : nothing
       }`;
   }
@@ -808,7 +876,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         flex: 1 0 auto;
         overflow: hidden;
         margin: calc(var(--ir-pad) * -1) calc(var(--ir-pad) * -1) 0;
-        min-height: var(--h, clamp(246px, 60cqw, 370px));
+        min-height: var(--h, clamp(278px, 60cqw + 14px, 384px));
       }
       .head + .body .stage {
         margin-top: calc(var(--ir-pad) * -1 - 12px - 34px);
@@ -835,6 +903,34 @@ export class IridiaHouse extends IridiaCard<Config> {
         height: 100%;
         display: block;
       }
+      .says {
+        margin: 0;
+        font-size: 13.5px;
+        line-height: 1.3;
+        color: var(--ir-soft);
+      }
+      .says b {
+        font-weight: 600;
+        color: var(--c, inherit);
+      }
+      .none ~ .says {
+        margin-block: 8px;
+      }
+      /* Below the title, in line with it */
+      .stage .says {
+        position: absolute;
+        z-index: 2;
+        inset: calc(var(--ir-pad) + 30px) var(--ir-pad) auto;
+        color: rgb(251 245 255 / 0.84);
+        text-shadow: 0 1px 5px rgb(0 0 0 / 0.7);
+        pointer-events: none;
+      }
+      ha-card:has(.head > ha-icon:first-child) .stage .says {
+        padding-inline-start: 31px;
+      }
+      ha-card:not(:has(.head)) .stage .says {
+        top: var(--ir-pad);
+      }
       .spot {
         position: absolute;
         z-index: 1;
@@ -846,8 +942,8 @@ export class IridiaHouse extends IridiaCard<Config> {
         inset: auto 0 0;
         padding: 10px;
         display: flex;
-        flex-wrap: wrap-reverse;
         justify-content: space-between;
+        align-items: stretch;
         gap: 6px 4px;
         pointer-events: none;
       }
@@ -855,34 +951,96 @@ export class IridiaHouse extends IridiaCard<Config> {
         pointer-events: auto;
         white-space: nowrap;
         cursor: pointer;
-        gap: 4px;
-        padding: 2px 8px 2px 5px;
-        border-radius: 99px;
+        gap: 5px;
+        min-height: 38px;
+        padding: 2px 9px 2px 7px;
+        border-radius: 13px;
       }
-      .float .pill-box ha-icon {
-        --mdc-icon-size: 16px;
+      .float .pill-box > ha-icon {
+        --mdc-icon-size: 18px;
       }
-      .float .pill-box small {
+      .float .name {
         display: none;
+      }
+      .float .does {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 11px;
+        line-height: 1.2;
+        color: rgb(255 255 255 / 0.86);
+      }
+      .way {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+      }
+      .way ha-icon {
+        --mdc-icon-size: 12px;
+        margin-inline-start: -1px;
+        color: inherit;
+      }
+      .way + .more::before {
+        content: "· ";
+      }
+      .float .idle b,
+      .float .idle > ha-icon {
+        opacity: 0.6;
       }
       .float .txt b {
         font-size: 13.5px;
       }
-      @container (max-width: 440px) {
-        /* Five in one row on a phone */
-        .float:has(> :nth-child(5)) {
-          padding-inline: 7px;
+      @container (max-width: 520px) {
+        .float .pill-box > ha-icon {
+          --mdc-icon-size: 16px;
+        }
+      }
+      @container (max-width: 480px) {
+        /* Five next to each other on a phone: the icon and the numbers above, the word below */
+        .stage .says {
+          font-size: 12.5px;
+        }
+        .float {
+          padding: 8px 5px;
           gap: 4px 2px;
         }
-        .float:has(> :nth-child(5)) .pill-box {
-          gap: 3px;
-          padding: 3px 6px 3px 4px;
+        .float .pill-box {
+          display: grid;
+          grid-template: "icon num more" auto "way way way" auto / auto auto 1fr;
+          align-content: center;
+          gap: 0 2px;
+          padding: 2px 5px 2px 4px;
         }
-        .float:has(> :nth-child(5)) ha-icon {
+        .float .pill-box > ha-icon {
           --mdc-icon-size: 13px;
         }
-        .float:has(> :nth-child(5)) .txt b {
-          font-size: 12px;
+        .float .txt,
+        .float .does {
+          display: contents;
+        }
+        .float .txt b {
+          grid-area: num;
+          font-size: 11.5px;
+        }
+        .float .more,
+        .float .way {
+          font-size: 10.5px;
+          letter-spacing: -0.01em;
+          color: rgb(255 255 255 / 0.86);
+        }
+        .float .more {
+          grid-area: more;
+        }
+        .float .way {
+          grid-area: way;
+        }
+        .way + .more::before {
+          content: none;
+        }
+      }
+      @container (max-width: 322px) {
+        .float {
+          flex-wrap: wrap-reverse;
         }
       }
       .pill-box {
