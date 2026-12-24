@@ -107,6 +107,51 @@ Lines, filled lines and bars with buttons for hours, days and months.
 | `label` | Label. | text |  |
 | `color` | Colour. | colour |  |
 
+## iridia-compare
+
+Rooms or other sensors under each other, on one scale, each with its own graph.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entities` | Rows. | list, see below |  |
+| `range` | Time shown first. | `today`, `6h`, `24h`, `3d`, `7d`, `30d`, `90d`, `1y` | `24h` |
+| `ranges` | Times to choose from. | any of `today`, `6h`, `24h`, `3d`, `7d`, `30d`, `90d`, `1y` | `[24h, 7d, 30d]` |
+| `low` | Too low below. Values under this get the colour for low. | number |  |
+| `high` | Too high above. Values over this get the colour for high. | number |  |
+| `sort` | Order. | `list`, `high`, `low` | `list` |
+| `decimals` | Decimals. | number |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `range_buttons` | Time buttons. | `true` or `false` | `true` |
+| `summary` | Line with the highest and lowest. | `true` or `false` | `true` |
+| `icons` | Icons. | `true` or `false` | `true` |
+| `lowest` | Lowest and highest of each row. | `true` or `false` | `true` |
+| `average` | Average of all rows, as a thin line. | `true` or `false` | `true` |
+| `axis` | Times below. | `true` or `false` | `true` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `color` | Colour of the graphs. | colour | `teal` |
+| `low_color` | Colour for low. | colour | `light-blue` |
+| `high_color` | Colour for high. | colour | `orange` |
+
+### Each entry of `entities`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Entity. | entity |  |
+| `name` | Name. | text |  |
+| `icon` | Icon. | icon |  |
+| `color` | Colour. | colour |  |
+| `tap_action` | Tap. | action |  |
+
 ## iridia-slider
 
 Flat, upright or round sliders for lights, blinds, fans, volume, heating and numbers.
@@ -429,6 +474,100 @@ Where the power comes from and goes to right now: solar, grid, battery, home and
 | `name` | Name. | text |  |
 | `icon` | Icon. | icon |  |
 | `color` | Colour. | colour |  |
+
+## iridia-day
+
+The power of your day with prices, battery and the sun that is still to come.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `solar` | Solar. | list of entities |  |
+| `home` | House. | entity |  |
+| `grid` | Grid. One sensor, above zero while you take power. If you have two, this is the one for import. | entity |  |
+| `grid_export` | Grid, export. Only if it is a sensor of its own. | entity |  |
+| `invert_grid` | Grid is above zero while you give power. | `true` or `false` | `false` |
+| `battery_level` | Battery level. | entity |  |
+| `forecast` | Solar forecast. A sensor with a list of times and kW in an attribute, such as Solcast's. Shown for the rest of the day. | entity |  |
+| `forecast_attribute` | Forecast: attribute. Empty: the first list of times that is found. | text |  |
+| `prices` | Prices, the same every day. | list, see below |  |
+| `price` | Prices from a sensor. A sensor with a list of times and prices in an attribute. Used when the list above is empty. | entity |  |
+| `price_attribute` | Prices: attribute. Empty: the first lists of times that are found. | text |  |
+| `price_unit` | Unit behind a price. | text | `c` |
+| `range` | Time shown first. | `today`, `24h`, `yesterday` | `today` |
+| `ranges` | Times to choose from. | any of `today`, `24h`, `yesterday` | `[today, 24h, yesterday]` |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `range_buttons` | Time buttons. | `true` or `false` | `true` |
+| `summary` | Line with the price now and next. | `true` or `false` | `true` |
+| `values` | Numbers. | `true` or `false` | `true` |
+| `axis` | Times and kW. | `true` or `false` | `true` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `solar_color` | Solar. | colour | `amber` |
+| `home_color` | House. | colour | `deep-purple` |
+| `import_color` | Grid, taking. | colour | `orange` |
+| `grid_color` | Grid, giving. | colour | `light-blue` |
+| `battery_color` | Battery. | colour | `teal` |
+| `height` | Least height of the graph. | number (px) | `170` |
+
+### Each entry of `prices`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `from` (needed) | From (such as 08:00). | text |  |
+| `price` (needed) | Price. | number |  |
+| `color` | Colour. | colour |  |
+
+## iridia-history
+
+What came in and what went out, per day or per month, around one line.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `solar` | Solar, made. Meters in kWh that count up, also ones that start again each day. | list of entities |  |
+| `import` | Grid, bought. | entity |  |
+| `home` | House, used. | entity |  |
+| `export` | Grid, sold. | entity |  |
+| `expected` | Solar, expected. A mark on each bar shows what the panels could have made. | entity |  |
+| `more` | More numbers. Meters that only show as a number below the others. | list, see below |  |
+| `range` | Time shown first. | `week`, `month`, `year` | `month` |
+| `ranges` | Times to choose from. | any of `week`, `month`, `year` | `[week, month, year]` |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `range_buttons` | Time buttons. | `true` or `false` | `true` |
+| `summary` | Line with the share of solar. | `true` or `false` | `true` |
+| `values` | Numbers. | `true` or `false` | `true` |
+| `axis` | Dates and amounts. | `true` or `false` | `true` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `solar_color` | Solar. | colour | `amber` |
+| `import_color` | Bought. | colour | `orange` |
+| `home_color` | House. | colour | `deep-purple` |
+| `export_color` | Sold. | colour | `light-blue` |
+| `height` | Least height of the bars. | number (px) | `190` |
+
+### Each entry of `more`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Meter. | entity |  |
+| `name` | Name. | text |  |
 
 ## iridia-house
 

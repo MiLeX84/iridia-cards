@@ -73,12 +73,15 @@ legend: false
 | Card | What it is for |
 | --- | --- |
 | [iridia-graph](#iridia-graph) | Lines, filled lines and bars over hours, days or months |
+| [iridia-compare](#iridia-compare) | Rooms or other sensors under each other, on one scale |
 | [iridia-slider](#iridia-slider) | Lights, blinds, fans, volume, heating and numbers |
 | [iridia-tiles](#iridia-tiles) | Values and switches, with colours by value and a padlock |
 | [iridia-buttons](#iridia-buttons) | Scenes, scripts, pages and pop-ups |
 | [iridia-rooms](#iridia-rooms) | A tile per room, filled in from your areas |
 | [iridia-glance](#iridia-glance) | Page title, key values and alerts |
 | [iridia-flow](#iridia-flow) | Where the power goes right now |
+| [iridia-day](#iridia-day) | The power of your day with prices, battery and the sun still to come |
+| [iridia-history](#iridia-history) | Energy per day or per month: what came in and what went out |
 | [iridia-house](#iridia-house) | Your house in 3D with the power that flows through it |
 | [iridia-rings](#iridia-rings) | Rings, gauges and bars against a target |
 | [iridia-media](#iridia-media) | Artwork, buttons and volume of a player |
@@ -108,6 +111,27 @@ lines:
 ```
 
 Energy meters become bars and measurements become lines, unless you set `style`. Tap a name in the legend to hide that line.
+
+### iridia-compare
+
+![Nine rooms under each other, each with its own graph, its range and its value now](docs/images/compare.jpg)
+
+Nine lines in one graph are a tangle. Here every room has a row of its own, and all rows share one scale, so you can still compare them. Each row shows the lowest and highest value and the value now. The thin dotted line is the average of all rows. Point at a graph, or drag a finger over it, and every row shows its value at that time. A tap on a row opens its history.
+
+```yaml
+type: custom:iridia-compare
+title: Indoor temperature
+low: 20
+high: 23.5
+entities:
+  - entity: sensor.living_room_temperature
+    name: Living room
+    icon: mdi:sofa
+  - entity: sensor.kitchen_temperature
+    name: Kitchen
+```
+
+What lies under `low` or over `high` gets another colour, in the graph and in the number; leave them out for one colour. `sort: high` puts the highest on top. `average`, `lowest`, `icons`, `summary`, `axis` and `range_buttons` can each be `false`.
 
 ### iridia-slider
 
@@ -277,6 +301,46 @@ devices:
 `grid` is above zero while you take power, and `battery` is above zero while it gives power. If yours is the other way round, set `invert_grid: true` or `invert_battery: true`.
 
 Behind each value lies a small graph of the last 24 hours, and the battery fills up to its level. The home tile shows which sources feed it and how much of that is your own power. With `import_color` the grid has another colour while you take from it. `graphs: false`, `status: false` (the line below the title), `names: false` and `values: false` leave parts out. More than two devices get rows of their own below the drawing.
+
+### iridia-day
+
+![Power, prices and battery level under each other, and below them the energy of the last days and months](docs/images/energy.jpg)
+
+The power of today, the last 24 hours or yesterday (the upper cards in the picture). Power from the grid is above the line and power to the grid below it, so the direction is always clear. Below the graph are your prices, cool for cheap and warm for dear, and the level of the battery. The dotted line is the sun that is still expected. Point or drag to read any moment; a day that is over shows its energy in kWh.
+
+```yaml
+type: custom:iridia-day
+title: Power and battery
+solar: sensor.solar_power
+home: sensor.home_power
+grid: sensor.grid_power
+battery_level: sensor.battery_level
+forecast: sensor.solar_forecast_today
+prices:
+  - from: "08:00"
+    price: 31
+  - from: "17:00"
+    price: 33
+  - from: "23:00"
+    price: 16
+```
+
+`grid` is above zero while you take power; otherwise set `invert_grid: true`. For prices that change every day, use `price` with a sensor that has them as a list in an attribute, such as Nord Pool. `forecast` works the same way with a list of kW, such as Solcast.
+
+### iridia-history
+
+What came in stands above the line: solar and what you bought. What went out hangs below it: what the house used and what you sold. Choose 7 days, 30 days or 12 months; point at a bar or tap it for the numbers of that day or month. The white marks show what the panels could have made, if you have a sensor for that. The lower cards in the picture above are this one.
+
+```yaml
+type: custom:iridia-history
+title: Energy history
+solar: sensor.solar_energy
+import: sensor.grid_import_energy
+home: sensor.home_energy
+export: sensor.grid_export_energy
+```
+
+Use meters that count up, in Wh, kWh or MWh. `expected` adds the white marks, and `more` adds meters that only show as a number.
 
 ### iridia-house
 

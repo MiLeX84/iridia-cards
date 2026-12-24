@@ -1,8 +1,11 @@
 import type { IridiaCard } from "../core/card";
 import { IridiaButtons } from "./buttons";
+import { IridiaCompare } from "./compare";
+import { IridiaDay } from "./day";
 import { IridiaFlow } from "./flow";
 import { IridiaGlance } from "./glance";
 import { IridiaGraph } from "./graph";
+import { IridiaHistory } from "./history";
 import { IridiaHouse } from "./house";
 import { IridiaMedia } from "./media";
 import { IridiaPanel } from "./panel";
@@ -17,12 +20,15 @@ import { IridiaWind } from "./wind";
 /** Every card, in the order they show in the card picker. */
 export const CARDS = [
   IridiaGraph,
+  IridiaCompare,
   IridiaSlider,
   IridiaTiles,
   IridiaButtons,
   IridiaRooms,
   IridiaGlance,
   IridiaFlow,
+  IridiaDay,
+  IridiaHistory,
   IridiaHouse,
   IridiaRings,
   IridiaMedia,
