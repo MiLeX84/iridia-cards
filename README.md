@@ -628,7 +628,7 @@ fill: true # optional, see below
 sections: []
 ```
 
-With `fill: true` the view tries every way to place the sections and keeps the one with the shortest page and the fewest holes. Sections with one Iridia card grow a little so that all columns end at the same height. A section with `max_column_span` may become wider than its `column_span` when that fits better.
+With `fill: true` the view tries every way to place the sections and keeps the one with the shortest page and the fewest holes. Sections with one Iridia card grow a little so that all columns end at the same height. A section with `max_column_span` may become wider than its `column_span` when that fits better. When a page would still have a hole, a wide section may trade places with the one or two sections after it, or become narrower; `min_column_span` sets how narrow. On one column the order never changes.
 
 `palette` colours everything on the page at once: background, cards, pop-ups, text and the colour names. The dark ones are `hearth`, `wine`, `clay`, `retro`, `synthwave`, `cyber`, `neon`, `arctic` and `midnight`; `cream` is light. Or make your own:
 

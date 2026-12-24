@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SteadyWidth, pack, type PackItem } from "../src/core/pack";
+import { HOLEY, SteadyWidth, pack, type PackItem } from "../src/core/pack";
 
 const it1 = (span: number, height: number, wide = span): PackItem => ({
   sizes: Array.from({ length: wide - span + 1 }, (_, i) => ({ span: span + i, height })),
@@ -65,6 +65,33 @@ describe("filled layout", () => {
       10,
     );
     expect(p.boxes.map((b) => b.fill)).toEqual([100, 300]);
+  });
+  it("lets the next section stand beside a lone narrow one", () => {
+    const climate = [
+      it1(2, 80),
+      it1(1, 500),
+      it1(2, 560),
+      it1(1, 640),
+      it1(1, 400),
+      it1(1, 420),
+      it1(1, 600),
+    ];
+    expect(pack(climate, 2, 28).empty).toBeGreaterThan(HOLEY);
+    const p = pack(climate, 2, 28, true);
+    expect(empty(p, 2)).toBeLessThan(0.01);
+    expect(p.empty).toBeLessThan(HOLEY);
+    expect(p.boxes[0].y).toBe(0);
+    expect(p.boxes[3].y).toBe(p.boxes[1].y);
+    expect(p.boxes[2].y).toBeGreaterThan(p.boxes[1].y);
+  });
+  it("never moves a section on one column or without need", () => {
+    const list = [it1(1, 300), it1(1, 100), it1(1, 200)];
+    const y = pack(list, 1, 10, true).boxes.map((b) => b.y);
+    expect(y).toEqual([0, 310, 420]);
+    for (const n of [2, 3, 4]) {
+      const items = [it1(Math.min(2, n), 300), it1(1, 200), it1(1, 200)];
+      expect(pack(items, n, 10, true).boxes).toEqual(pack(items, n, 10).boxes);
+    }
   });
   it("still places very many sections", () => {
     const p = pack(

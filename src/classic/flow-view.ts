@@ -1,7 +1,7 @@
 import { LitElement, css, html } from "lit";
 import type { HomeAssistant } from "./ha-types";
 import { flowColumns, flowLayout } from "./card/aurora-core";
-import { SteadyWidth, pack } from "../core/pack";
+import { HOLEY, SteadyWidth, pack } from "../core/pack";
 
 /**
  * live-flow-view: a dashboard view for the same `sections:` config as the native
@@ -21,6 +21,7 @@ type SectionEl = HTMLElement & {
   config?: {
     column_span?: number;
     max_column_span?: number;
+    min_column_span?: number;
     min_grid_span?: number;
     cards?: { type?: string }[];
   };
@@ -158,7 +159,29 @@ export class LiveFlowView extends LitElement {
         const one = c?.cards?.length === 1 && !!c.cards[0].type?.startsWith("custom:iridia-");
         return { sizes, grow: one };
       });
-      const { boxes, height } = pack(items, columns, gap);
+      let best = pack(items, columns, gap);
+      // Holes left: another order first, then wide sections that may be narrower here.
+      if (best.empty > HOLEY) {
+        const other = pack(items, columns, gap, true);
+        if (other.cost < best.cost) best = other;
+      }
+      if (best.empty > HOLEY) {
+        const most = this._config.max_columns ?? 4;
+        let any = false;
+        els.forEach((el, i) => {
+          const c = this.sections[i]?.config;
+          // A section made as wide as any page, such as a header, stays that wide.
+          if (!natural[i] || (c?.column_span ?? 1) >= Math.max(most, 2)) return;
+          for (let span = spans[i] - 1; span >= Math.max(1, c?.min_column_span ?? 1); span--) {
+            size(el, i, span);
+            items[i].sizes.push({ span, height: el.offsetHeight });
+            any = true;
+          }
+        });
+        const other = any ? pack(items, columns, gap, true) : best;
+        if (other.cost < best.cost) best = other;
+      }
+      const { boxes, height } = best;
       els.forEach((el, i) => {
         const b = boxes[i];
         size(el, i, b.height ? b.span : spans[i]);

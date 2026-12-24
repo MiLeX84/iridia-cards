@@ -20,6 +20,9 @@ export interface PackBox {
 /** More placements than this are not tried; every section then goes under the shortest column. */
 const MOST = 40_000;
 
+/** A page with a larger empty share than this is worth another order or narrower sections. */
+export const HOLEY = 0.02;
+
 /** Fills the space under a section, shared with the sections right above it in the same columns. */
 function stretch(boxes: PackBox[], items: PackItem[], end: number, gap: number): number {
   let holes = 0;
@@ -73,20 +76,51 @@ const unused = (boxes: PackBox[], columns: number): number =>
     (c) => !boxes.some((b) => b.height && c >= b.col && c < b.col + b.span),
   ).length;
 
-export function pack(
-  items: PackItem[],
-  columns: number,
-  gap: number,
-): { boxes: PackBox[]; height: number } {
+/**
+ * Orders to place the sections in. A wide section may wait until the one or two sections after it
+ * are placed, so that a narrow one before it does not stand alone in its row. The full-width
+ * sections at the top of a page never wait.
+ */
+function orders(items: PackItem[], columns: number): number[][] {
+  const seen = items.map((_, i) => i).filter((i) => items[i].sizes[0].height > 0);
+  const hidden = items.map((_, i) => i).filter((i) => items[i].sizes[0].height <= 0);
+  const wide = (i: number): boolean => items[i].sizes[0].span > 1;
+  const first = seen.findIndex((i) => items[i].sizes[0].span < columns);
+  let out = [seen];
+  for (const w of seen.filter((i, at) => wide(i) && first >= 0 && at > first))
+    out = out.flatMap((o) => {
+      const at = o.indexOf(w);
+      const more = [o];
+      for (let by = 1; by <= 2 && at + by < o.length && !wide(o[at + by]); by++)
+        more.push([...o.slice(0, at), ...o.slice(at + 1, at + 1 + by), w, ...o.slice(at + 1 + by)]);
+      return more;
+    });
+  return out.map((o) => [...o, ...hidden]);
+}
+
+export interface Packed {
+  boxes: PackBox[];
+  height: number;
+  /** Share of the page that stays empty, 0 to 1. */
+  empty: number;
+  /** Lower is better. */
+  cost: number;
+}
+
+export function pack(items: PackItem[], columns: number, gap: number, reorder = false): Packed {
   let tries = 1;
   for (const it of items)
     if (it.sizes[0].height > 0)
       tries *= it.sizes.reduce((t, s) => t + columns - Math.min(s.span, columns) + 1, 0);
   const all = tries <= MOST;
-  let best: { boxes: PackBox[]; height: number; cost: number } | undefined;
+  const plain = items.map((_, i) => i);
+  let ways = reorder && all ? orders(items, columns) : [plain];
+  if (ways.length * tries > MOST) ways = [plain];
+  let best: Packed | undefined;
+  let way = plain;
 
-  const walk = (i: number, tops: number[], boxes: PackBox[]): void => {
-    if (i === items.length) {
+  const walk = (n: number, tops: number[], boxes: PackBox[]): void => {
+    if (n === items.length) {
       const height = Math.max(0, Math.max(...tops) - gap);
       const out = boxes.map((b) => ({ ...b }));
       const holes = stretch(out, items, height, gap) + unused(out, columns) * height;
@@ -97,16 +131,24 @@ export function pack(
       );
       // Between equals, the first sections stay on the left.
       let rank = 0;
-      const order = out.reduce(
-        (t, b) => (b.height && b.span < columns ? t + (b.col * 20) / 4 ** rank++ : t),
-        0,
-      );
+      const order = way.reduce((t, i, at) => {
+        const b = out[i];
+        const moved = b.height && i > at ? 40 * (i - at) : 0;
+        return b.height && b.span < columns ? t + moved + (b.col * 20) / 4 ** rank++ : t + moved;
+      }, 0);
       const cost = height * columns + holes * 2 + pull + order;
-      if (!best || cost < best.cost - 0.01) best = { boxes: out, height, cost };
+      if (!best || cost < best.cost - 0.01)
+        best = { boxes: out, height, empty: height ? holes / (height * columns) : 0, cost };
       return;
     }
+    const i = way[n];
+    const put = (b: PackBox): PackBox[] => {
+      const next = [...boxes];
+      next[i] = b;
+      return next;
+    };
     if (items[i].sizes[0].height <= 0) {
-      walk(i + 1, tops, [...boxes, { col: 0, span: 1, y: 0, height: 0, fill: 0 }]);
+      walk(n + 1, tops, put({ col: 0, span: 1, y: 0, height: 0, fill: 0 }));
       return;
     }
     let spots: PackBox[] = [];
@@ -123,11 +165,11 @@ export function pack(
       const next = tops.map((t, c) =>
         c >= b.col && c < b.col + b.span ? b.y + b.height + gap : t,
       );
-      walk(i + 1, next, [...boxes, b]);
+      walk(n + 1, next, put(b));
     }
   };
-  walk(0, new Array<number>(columns).fill(0), []);
-  return { boxes: best!.boxes, height: best!.height };
+  for (way of ways) walk(0, new Array<number>(columns).fill(0), new Array<PackBox>(items.length));
+  return best!;
 }
 
 /**

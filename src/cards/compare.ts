@@ -431,15 +431,16 @@ export class IridiaCompare extends LoadingCard<Config> {
         --mdc-icon-size: 19px;
         color: var(--ir-soft);
       }
+      /* The graph fills its row and never sets the height of it. */
       .plot {
+        position: relative;
         height: 100%;
-        padding: 3px 0;
       }
       svg {
-        display: block;
+        position: absolute;
+        inset: 3px 0;
         width: 100%;
-        height: 100%;
-        min-height: 26px;
+        height: calc(100% - 6px);
         overflow: visible;
       }
       path {
@@ -506,6 +507,11 @@ export class IridiaCompare extends LoadingCard<Config> {
         bottom: -2px;
         transform: translateX(-50%);
         white-space: nowrap;
+      }
+      @container (min-width: 700px) {
+        .rows {
+          grid-template-rows: repeat(var(--n), minmax(46px, 1fr));
+        }
       }
       @container (max-width: 480px) {
         .rows {
