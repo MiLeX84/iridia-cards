@@ -447,13 +447,47 @@ const AWAY =
 export const carIsHere = (state: string | undefined): boolean =>
   state === undefined || !AWAY.test(state.trim());
 
-/** Whether a weather state means a lot of rain. */
-export const isHeavy = (weather: string | undefined): boolean => /pour/.test(weather ?? "");
-
 export type Sky = "clear" | "cloudy" | "rain" | "snow";
 export function skyOf(weather: string | undefined): Sky {
   const w = weather ?? "";
   if (/snow|hail/.test(w)) return "snow";
   if (/rain|pour|lightning/.test(w)) return "rain";
   return /^cloudy|fog/.test(w) ? "cloudy" : "clear";
+}
+
+/** The weather outside: its name in Home Assistant, how the sky is, and how much falls, 0 to 1. */
+export interface Outside {
+  state?: string;
+  sky: Sky;
+  amount: number;
+}
+
+/**
+ * `gauge`: what a rain sensor in the garden says, if there is one that works. It knows better
+ * than a weather service whether it rains here: a rate, or on and off. Snow it hardly feels,
+ * so for snow the service still counts.
+ */
+export function outside(
+  weather: string | undefined,
+  gauge?: { state: string; unit?: string },
+): Outside {
+  const sky = skyOf(weather);
+  const plain = { state: weather, sky, amount: /pour/.test(weather ?? "") ? 1 : 0.6 };
+  if (!gauge || sky === "snow") return plain;
+  const inch = /^in/i.test(gauge.unit ?? "");
+  const rate = /^(on|off)$/.test(gauge.state)
+    ? undefined
+    : parseFloat(gauge.state) * (inch ? 25.4 : 1);
+  if (Number.isNaN(rate)) return plain;
+  if (rate === undefined ? gauge.state === "on" : rate > 0) {
+    // From a drizzle to a downpour, about 8 mm an hour
+    const amount = rate === undefined ? 0.6 : Math.min(1, 0.25 + 0.75 * Math.sqrt(rate / 8));
+    return {
+      state: sky === "rain" ? weather : amount === 1 ? "pouring" : "rainy",
+      sky: "rain",
+      amount,
+    };
+  }
+  if (sky !== "rain") return { ...plain, amount: 0 };
+  return { state: /lightning/.test(weather!) ? "lightning" : "cloudy", sky: "cloudy", amount: 0 };
 }

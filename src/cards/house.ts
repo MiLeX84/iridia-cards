@@ -47,8 +47,8 @@ import {
   autoOpenings,
   buildHouse,
   carIsHere,
-  isHeavy,
-  skyOf,
+  outside,
+  type Outside,
   type House,
   type HouseConfig,
   type View,
@@ -71,6 +71,7 @@ interface Config extends BaseConfig, HouseConfig {
   car_status?: string;
   heat_pump?: string;
   weather?: string;
+  rain?: string;
   temperature?: string;
   sun: string;
   invert_grid: boolean;
@@ -412,6 +413,9 @@ export class IridiaHouse extends IridiaCard<Config> {
         help: "Its power or its climate. The fan turns while it runs.",
       }),
       entity("weather", "Weather", ["weather"]),
+      entity("rain", "Rain sensor", ["sensor", "binary_sensor"], {
+        help: "The rain rate of a weather station, or something that is on when it rains. It then decides whether it rains on the house, and how much.",
+      }),
       entity("temperature", "Outdoor temperature", ["sensor"]),
       entity("sun", "Sun", ["sun"], { default: "sun.sun", help: "For day and night." }),
       metres("length", "Length along the ridge", 40, { default: 11, section: "house" }),
@@ -522,7 +526,7 @@ export class IridiaHouse extends IridiaCard<Config> {
         "falling",
         "Rain and snow",
         true,
-        "When the weather entity says so. More falls when it pours.",
+        "When the rain sensor or else the weather entity says so. More falls when it pours.",
       ),
       flag("drag", "Turn by dragging", true),
       flag(
@@ -651,6 +655,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       c.car_status,
       c.heat_pump,
       c.weather,
+      c.rain,
       c.temperature,
       c.sun,
       ...(this.house?.openings ?? []).flatMap((o) => o.light),
@@ -893,11 +898,21 @@ export class IridiaHouse extends IridiaCard<Config> {
     return carIsHere(this.hass?.states[c.car_status ?? c.car_here ?? ""]?.state ?? "off");
   }
 
+  private get outside(): Outside {
+    const e = this.hass?.states[this.config.rain ?? ""];
+    return outside(
+      this.hass?.states[this.config.weather ?? ""]?.state,
+      isUnavailable(e)
+        ? undefined
+        : { state: e!.state, unit: e!.attributes.unit_of_measurement as string | undefined },
+    );
+  }
+
   private now(): Live {
     const c = this.config;
     const s = this.hass?.states ?? {};
     const night = s[c.sun]?.state === "below_horizon";
-    const sky = skyOf(s[c.weather ?? ""]?.state);
+    const { sky, amount } = this.outside;
     const p = this.power();
     const labels = c.labels ? this.labels() : [];
     return {
@@ -915,7 +930,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       cables: this.cables.map((k) => this.cableNow(k)),
       night,
       sky: c.falling || sky === "clear" ? sky : "cloudy",
-      heavy: isHeavy(s[c.weather ?? ""]?.state),
+      amount,
       lamps: this.house!.openings.map((o) => {
         const lights = [o.light ?? []].flat();
         if (!lights.length) return night ? 0.8 : 0;
@@ -1285,7 +1300,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       partlycloudy: "mdi:weather-partly-cloudy",
       exceptional: "mdi:alert-circle-outline",
     };
-    const state = this.hass?.states[c.weather ?? ""]?.state;
+    const state = c.weather && this.outside.state;
     return html`<button class="out-temp" ${this.press(tappable({ entity: c.weather ?? id }))}>
       <ha-icon
         .icon=${state ? (icons[state] ?? `mdi:weather-${state}`) : iconOf(this.hass, id)}

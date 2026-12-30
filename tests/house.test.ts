@@ -5,7 +5,7 @@ import {
   carIsHere,
   layPanels,
   placeSigns,
-  isHeavy,
+  outside,
   skyOf,
   wallLength,
   wallsBetween,
@@ -110,8 +110,22 @@ describe("what the sensors say", () => {
     for (const s of ["off", "not_home", "EV Disconnected", "Unplugged", "unavailable"])
       expect(carIsHere(s), s).toBe(false);
   });
-  it("knows when it pours", () => {
-    expect(["pouring", "rainy", undefined].map(isHeavy)).toEqual([true, false, false]);
+  it("believes the rain sensor more than the weather service", () => {
+    const at = (weather: string | undefined, state?: string, unit = "mm/h") =>
+      outside(weather, state === undefined ? undefined : { state, unit });
+    expect(at("rainy")).toEqual({ state: "rainy", sky: "rain", amount: 0.6 });
+    expect(at("pouring").amount).toBe(1);
+    expect(at("rainy", "0.0")).toEqual({ state: "cloudy", sky: "cloudy", amount: 0 });
+    expect(at("lightning-rainy", "0").state).toBe("lightning");
+    expect(at("sunny", "0")).toMatchObject({ state: "sunny", sky: "clear" });
+    expect(at("sunny", "0.4")).toMatchObject({ state: "rainy", sky: "rain" });
+    expect(at("cloudy", "12")).toEqual({ state: "pouring", sky: "rain", amount: 1 });
+    expect(at(undefined, "1").amount).toBeLessThan(at(undefined, "4").amount);
+    expect(at("cloudy", "0.5", "in/h").amount).toBe(1);
+    expect(at("cloudy", "on", "").sky).toBe("rain");
+    expect(at("rainy", "off", "").sky).toBe("cloudy");
+    expect(at("snowy", "0").sky).toBe("snow");
+    expect(at("rainy", "nonsense").sky).toBe("rain");
   });
 
   it("reads the sky", () => {

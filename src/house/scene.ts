@@ -111,8 +111,8 @@ export interface Live {
   plugged: boolean;
   night: boolean;
   sky: Sky;
-  /** It pours, so more falls. */
-  heavy?: boolean;
+  /** How much rain or snow falls, 0 to 1. */
+  amount?: number;
   /** For each opening: how bright it is, 0 to 1. */
   lamps: number[];
   /** What is written on the house. */
@@ -1478,7 +1478,7 @@ export class HouseScene {
     this.renderer.getDrawingBufferSize(this.buffer);
     const ratio = this.buffer.x / this.size.x;
     const pass = this.o.animate ? dt : 0;
-    const share = l.heavy ? 1 : 0.6;
+    const share = l.amount ?? 0.6;
     this.rain?.step(pass, l.sky === "rain" ? share : 0, this.buffer, ratio, this.dist);
     this.snow?.step(pass, l.sky === "snow" ? share : 0, this.buffer, ratio, this.dist);
 

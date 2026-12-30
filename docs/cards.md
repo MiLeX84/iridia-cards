@@ -588,6 +588,7 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 | `car_status` | Car status. Text below the car's power. | entity |  |
 | `heat_pump` | Heat pump. Its power or its climate. The fan turns while it runs. | entity |  |
 | `weather` | Weather. | entity |  |
+| `rain` | Rain sensor. The rain rate of a weather station, or something that is on when it rains. It then decides whether it rains on the house, and how much. | entity |  |
 | `temperature` | Outdoor temperature. | entity |  |
 | `sun` | Sun. For day and night. | entity | `sun.sun` |
 | `car_value` | Value of the car. | `connected`, `always` | `connected` |
@@ -624,7 +625,7 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 | `labels` | Values. | `true` or `false` | `true` |
 | `status` | Line that says what goes on. Such as: Solar covers the house, battery charging. | `true` or `false` | `true` |
 | `panel_glow` | Light on the solar panels. | `true` or `false` | `true` |
-| `falling` | Rain and snow. When the weather entity says so. More falls when it pours. | `true` or `false` | `true` |
+| `falling` | Rain and snow. When the rain sensor or else the weather entity says so. More falls when it pours. | `true` or `false` | `true` |
 | `drag` | Turn by dragging. | `true` or `false` | `true` |
 | `invert_grid` | Turn grid around. When your sensor is below zero while you take power. | `true` or `false` | `false` |
 | `invert_battery` | Turn battery around. When your sensor is above zero while it charges. | `true` or `false` | `false` |
