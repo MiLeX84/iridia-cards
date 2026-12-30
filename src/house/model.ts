@@ -447,6 +447,9 @@ const AWAY =
 export const carIsHere = (state: string | undefined): boolean =>
   state === undefined || !AWAY.test(state.trim());
 
+/** Whether a weather state means a lot of rain. */
+export const isHeavy = (weather: string | undefined): boolean => /pour/.test(weather ?? "");
+
 export type Sky = "clear" | "cloudy" | "rain" | "snow";
 export function skyOf(weather: string | undefined): Sky {
   const w = weather ?? "";

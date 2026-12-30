@@ -15,7 +15,6 @@ import {
   DoubleSide,
   Group,
   HemisphereLight,
-  LineSegments,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -33,7 +32,6 @@ import {
   NormalBlending,
   PerspectiveCamera,
   PlaneGeometry,
-  Points,
   RepeatWrapping,
   Scene,
   ShaderMaterial,
@@ -47,6 +45,7 @@ import {
 import { Quads, Solids, type P3 } from "./builder";
 import { buildCar, CAR_LENGTH } from "./car";
 import { buildCharger, CHARGER } from "./charger";
+import { Weather } from "./fall";
 import { buildGateway, GATEWAY } from "./gateway";
 import {
   layPanels,
@@ -112,6 +111,8 @@ export interface Live {
   plugged: boolean;
   night: boolean;
   sky: Sky;
+  /** It pours, so more falls. */
+  heavy?: boolean;
   /** For each opening: how bright it is, 0 to 1. */
   lamps: number[];
   /** What is written on the house. */
@@ -214,8 +215,8 @@ export class HouseScene {
   private dist = 0;
   private fitted = "";
   private lift: [number, number] = [0, 0];
-  private rain?: LineSegments;
-  private snow?: Points;
+  private rain?: Weather;
+  private snow?: Weather;
   private live?: Live;
   private lamps: number[] = [];
   private night = 0;
@@ -1294,46 +1295,11 @@ export class HouseScene {
   }
 
   private weather(): void {
-    const n = 420;
     const { length: L } = this.o.house;
     const spread = Math.max(30, L * 2.6);
-    const drops: number[] = [];
-    const tails: number[] = [];
-    const flakes: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const r = (k: number) => ((i * k) % 1) * 1;
-      const p: P3 = [(r(0.754877) - 0.5) * spread, r(0.56984) * 14, (r(0.618034) - 0.5) * spread];
-      drops.push(...p, ...p);
-      tails.push(0, 1);
-      flakes.push(...p);
-    }
-    const make = (pos: number[], tail: number[]) => {
-      const g = new BufferGeometry();
-      g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
-      g.setAttribute("tail", new BufferAttribute(new Float32Array(tail), 1));
-      return g;
-    };
-    const mat = (speed: number, long_: number, size: number, a: number) =>
-      this.shader(
-        S.FALL_VERT,
-        S.FALL_FRAG,
-        { time: 0, speed, long_, size, color: new Vector4(0.8, 0.85, 1, a) },
-        { transparent: true, depthWrite: false },
-      );
-    this.rain = new LineSegments(make(drops, tails), mat(11, 0.55, 0, 0.34));
-    this.snow = new Points(
-      make(
-        flakes,
-        flakes.filter((_, i) => i % 3 === 0).map(() => 0),
-      ),
-      mat(0.9, 0, 1.2, 0.85),
-    );
-    for (const x of [this.rain, this.snow]) {
-      x.frustumCulled = false;
-      x.renderOrder = 6;
-      x.visible = false;
-      this.scene.add(x);
-    }
+    this.rain = new Weather({ kind: "rain", most: 1000, spread, top: 14 }, 0.5);
+    this.snow = new Weather({ kind: "snow", most: 420, spread, top: 14 }, 0.85);
+    this.scene.add(this.rain, this.snow);
   }
 
   // ── Changing ─────────────────────────────────────────────────────────────
@@ -1419,6 +1385,8 @@ export class HouseScene {
       Math.abs(this.turnGoal - this.turn) > 0.001 ||
       l.sky === "rain" ||
       l.sky === "snow" ||
+      this.rain?.visible ||
+      this.snow?.visible ||
       l.things.some(
         (t, i) => t.flow !== 0 || (t.on && this.o.house.things[i].kind === "heat_pump"),
       ) ||
@@ -1507,8 +1475,12 @@ export class HouseScene {
       const now = l.cables[of]?.color;
       if (now) color.lerp(rgb(now), dt ? slow : 1);
     }
-    if (this.rain) this.rain.visible = l.sky === "rain";
-    if (this.snow) this.snow.visible = l.sky === "snow";
+    this.renderer.getDrawingBufferSize(this.buffer);
+    const ratio = this.buffer.x / this.size.x;
+    const pass = this.o.animate ? dt : 0;
+    const share = l.heavy ? 1 : 0.6;
+    this.rain?.step(pass, l.sky === "rain" ? share : 0, this.buffer, ratio, this.dist);
+    this.snow?.step(pass, l.sky === "snow" ? share : 0, this.buffer, ratio, this.dist);
 
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);

@@ -624,7 +624,7 @@ Your house in 3D, built from a few measurements, with the power that flows throu
 | `labels` | Values. | `true` or `false` | `true` |
 | `status` | Line that says what goes on. Such as: Solar covers the house, battery charging. | `true` or `false` | `true` |
 | `panel_glow` | Light on the solar panels. | `true` or `false` | `true` |
-| `falling` | Rain and snow. When the weather entity says so. | `true` or `false` | `true` |
+| `falling` | Rain and snow. When the weather entity says so. More falls when it pours. | `true` or `false` | `true` |
 | `drag` | Turn by dragging. | `true` or `false` | `true` |
 | `invert_grid` | Turn grid around. When your sensor is below zero while you take power. | `true` or `false` | `false` |
 | `invert_battery` | Turn battery around. When your sensor is above zero while it charges. | `true` or `false` | `false` |

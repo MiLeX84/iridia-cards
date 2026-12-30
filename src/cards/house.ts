@@ -47,6 +47,7 @@ import {
   autoOpenings,
   buildHouse,
   carIsHere,
+  isHeavy,
   skyOf,
   type House,
   type HouseConfig,
@@ -517,7 +518,12 @@ export class IridiaHouse extends IridiaCard<Config> {
         "connected",
       ),
       flag("panel_glow", "Light on the solar panels", true),
-      flag("falling", "Rain and snow", true, "When the weather entity says so."),
+      flag(
+        "falling",
+        "Rain and snow",
+        true,
+        "When the weather entity says so. More falls when it pours.",
+      ),
       flag("drag", "Turn by dragging", true),
       flag(
         "invert_grid",
@@ -909,6 +915,7 @@ export class IridiaHouse extends IridiaCard<Config> {
       cables: this.cables.map((k) => this.cableNow(k)),
       night,
       sky: c.falling || sky === "clear" ? sky : "cloudy",
+      heavy: isHeavy(s[c.weather ?? ""]?.state),
       lamps: this.house!.openings.map((o) => {
         const lights = [o.light ?? []].flat();
         if (!lights.length) return night ? 0.8 : 0;

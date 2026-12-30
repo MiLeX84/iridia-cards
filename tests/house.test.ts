@@ -5,6 +5,7 @@ import {
   carIsHere,
   layPanels,
   placeSigns,
+  isHeavy,
   skyOf,
   wallLength,
   wallsBetween,
@@ -109,6 +110,10 @@ describe("what the sensors say", () => {
     for (const s of ["off", "not_home", "EV Disconnected", "Unplugged", "unavailable"])
       expect(carIsHere(s), s).toBe(false);
   });
+  it("knows when it pours", () => {
+    expect(["pouring", "rainy", undefined].map(isHeavy)).toEqual([true, false, false]);
+  });
+
   it("reads the sky", () => {
     expect(
       ["sunny", "rainy", "lightning-rainy", "snowy-rainy", "cloudy", undefined].map(skyOf),

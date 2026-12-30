@@ -215,18 +215,82 @@ void main() {
   gl_FragColor = vec4(c, max(core * 0.85, halo * light * 0.45));
 }`;
 
+/** A drop is a thin band between two points, a flake (without length) a small square. */
 export const FALL_VERT = `
-attribute float tail;
-uniform float time, speed, long_, size;
+attribute vec4 at;
+attribute vec2 how;
+uniform vec2 size;
+uniform float ratio, lean, usual;
+varying vec2 u;
+varying float a;
 void main() {
-  vec3 q = position;
-  q.y = mod(q.y - time * speed, 14.0) + tail * long_;
-  q.x += tail * long_ * 0.12 + (size > 0.0 ? sin(time + position.z * 3.0) * 0.4 : 0.0);
-  vec4 m = viewMatrix * vec4(q, 1.0);
-  gl_Position = projectionMatrix * m;
-  gl_PointSize = size * 60.0 / max(1.0, -m.z);
+  u = vec2(position.x, position.y);
+  vec4 low = viewMatrix * vec4(at.xyz, 1.0);
+  vec4 top = viewMatrix * vec4(at.xyz + vec3(lean, 1.0, 0.0) * how.x, 1.0);
+  float near = -low.z / usual;
+  // Far ones are fainter, and nothing rushes past right in front of the eye
+  a = at.w * smoothstep(0.35, 0.8, near) * mix(1.0, 0.45, smoothstep(0.8, 1.7, near));
+  vec4 p = projectionMatrix * low;
+  vec4 q = projectionMatrix * top;
+  float w = how.y * ratio / clamp(near, 0.6, 2.0);
+  // Thinner than a pixel would flicker, so it gets fainter instead
+  a *= min(1.0, w);
+  w = max(w, 1.0);
+  vec2 d = vec2(0.0, 1.0);
+  if (how.x > 0.0) {
+    d = (q.xy / q.w - p.xy / p.w) * size;
+    d = length(d) > 1e-4 ? normalize(d) : vec2(0.0, 1.0);
+  }
+  vec4 o = mix(p, q, position.y);
+  vec2 off = vec2(d.y, -d.x) * position.x * w;
+  if (how.x == 0.0) off += d * (position.y * 2.0 - 1.0) * w;
+  o.xy += off / size * o.w;
+  gl_Position = at.w > 0.0 ? o : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
-export const FALL_FRAG = `
-uniform vec4 color;
-void main() { gl_FragColor = color; }`;
+export const DROP_FRAG = `
+varying vec2 u;
+varying float a;
+uniform vec3 color;
+uniform float light;
+void main() {
+  // Brightest near the lower end, with a soft tail
+  float along = smoothstep(0.0, 0.14, u.y) * pow(1.0 - u.y, 1.3) * 1.35;
+  float across = 1.0 - u.x * u.x * 0.75;
+  gl_FragColor = vec4(color, a * light * along * across);
+}`;
+
+export const FLAKE_FRAG = `
+varying vec2 u;
+varying float a;
+uniform vec3 color;
+uniform float light;
+void main() {
+  float r = length(vec2(u.x, u.y * 2.0 - 1.0));
+  gl_FragColor = vec4(color + 0.15, a * light * smoothstep(1.0, 0.25, r));
+}`;
+
+/** A small ring that opens on the ground where a drop lands. */
+export const SPLASH_VERT = `
+attribute vec4 ring;
+varying vec2 u;
+varying float age, a;
+void main() {
+  u = vec2(position.x, position.y * 2.0 - 1.0);
+  age = ring.z;
+  a = ring.w;
+  float r = 0.06 + 0.26 * sqrt(age);
+  vec4 o = projectionMatrix * viewMatrix * vec4(ring.x + u.x * r, 0.02, ring.y + u.y * r, 1.0);
+  gl_Position = a > 0.0 ? o : vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+
+export const SPLASH_FRAG = `
+varying vec2 u;
+varying float age, a;
+uniform vec3 color;
+uniform float light;
+void main() {
+  float r = length(u);
+  float line = smoothstep(0.5, 0.82, r) * smoothstep(1.0, 0.88, r);
+  gl_FragColor = vec4(color, line * a * light * (1.0 - age) * (1.0 - age));
+}`;
