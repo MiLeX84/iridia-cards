@@ -82,6 +82,7 @@ legend: false
 | [iridia-flow](#iridia-flow) | Where the power goes right now |
 | [iridia-day](#iridia-day) | The power of your day with prices, battery and the sun still to come |
 | [iridia-history](#iridia-history) | Energy per day or per month: what came in and what went out |
+| [iridia-years](#iridia-years) | What a meter counted each month, with a total per year, years back |
 | [iridia-house](#iridia-house) | Your house in 3D with the power that flows through it |
 | [iridia-rings](#iridia-rings) | Rings, gauges and bars against a target |
 | [iridia-media](#iridia-media) | Artwork, buttons and volume of a player |
@@ -341,6 +342,23 @@ export: sensor.grid_export_energy
 ```
 
 Use meters that count up, in Wh, kWh or MWh. `expected` adds the white marks, and `more` adds meters that only show as a number.
+
+### iridia-years
+
+A table with a line for each month and a total for the year, and a button for every year that Home Assistant has saved. Each meter is a column: the energy you sold and what it earned, for example, or water, gas and their costs. The download button saves everything as a table for a spreadsheet (CSV).
+
+```yaml
+type: custom:iridia-years
+title: Sold to the grid
+entities:
+  - entity: sensor.grid_export_energy
+    name: Sold
+    decimals: 1
+  - entity: sensor.grid_export_energy_compensation
+    name: Earned
+```
+
+It reads the long-term statistics of Home Assistant, which are kept for as long as the sensor is. For money, use a sensor that adds up the amounts at the price of the moment, such as the one the energy dashboard makes. Then old months keep their old price.
 
 ### iridia-house
 

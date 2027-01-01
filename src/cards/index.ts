@@ -16,6 +16,7 @@ import { IridiaSlider } from "./slider";
 import { IridiaTiles } from "./tiles";
 import { IridiaWeather } from "./weather";
 import { IridiaWind } from "./wind";
+import { IridiaYears } from "./years";
 
 /** Every card, in the order they show in the card picker. */
 export const CARDS = [
@@ -29,6 +30,7 @@ export const CARDS = [
   IridiaFlow,
   IridiaDay,
   IridiaHistory,
+  IridiaYears,
   IridiaHouse,
   IridiaRings,
   IridiaMedia,

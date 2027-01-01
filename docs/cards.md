@@ -569,6 +569,39 @@ What came in and what went out, per day or per month, around one line.
 | `entity` (needed) | Meter. | entity |  |
 | `name` | Name. | text |  |
 
+## iridia-years
+
+What meters counted each month, with a total for each year, as far back as it goes.
+
+### Content
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entities` | Meters. Each meter is a column. One for the energy and one for the money, for example. | list, see below |  |
+
+### Flags
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `bars` | Bars. They show the first meter. | `true` or `false` | `true` |
+| `years` | Years to choose from. | `true` or `false` | `true` |
+| `download` | Download button. Saves all months and years as a table (CSV). | `true` or `false` | `true` |
+
+### Look
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `color` | Colour. | colour | `indigo` |
+
+### Each entry of `entities`
+
+| Option | What it does | Value | Default |
+|---|---|---|---|
+| `entity` (needed) | Meter. Something that counts up: energy, money, water. | entity |  |
+| `name` | Name. | text |  |
+| `unit` | Unit. | text |  |
+| `decimals` | Decimals. | number |  |
+
 ## iridia-house
 
 Your house in 3D, built from a few measurements, with the power that flows through it right now.
