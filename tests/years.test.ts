@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byYear, csvOf } from "../src/cards/years";
+import { byYear, csvOf, linesOf } from "../src/cards/years";
 
 const at = (y: number, m: number) => new Date(y, m - 1, 1).getTime();
 const now = new Date(2027, 1, 10).getTime();
@@ -31,6 +31,26 @@ describe("months and years", () => {
     const h = 3_600_000;
     for (const off of [-11 * h, 11 * h])
       expect(byYear([[[at(2026, 12) + off, 1]]], now)[0].months[0].month).toBe(11);
+  });
+
+  it("shows as many lines for every year, so that the card keeps its height", () => {
+    const months = (from: [number, number][], until: Date) => {
+      const all = byYear([from], until.getTime());
+      return all.map((y) => linesOf(y, all).map((m) => m.month));
+    };
+    const first: [number, number][] = [[at(2026, 10), 1]];
+    expect(months(first, new Date(2026, 11, 5))).toEqual([[9, 10, 11]]);
+    expect(months(first, new Date(2027, 0, 1))).toEqual([
+      [9, 10, 11],
+      [0, 1, 2],
+    ]);
+    expect(months(first, new Date(2027, 5, 1))).toEqual([
+      [6, 7, 8, 9, 10, 11],
+      [0, 1, 2, 3, 4, 5],
+    ]);
+    const long = months(first, new Date(2028, 1, 1));
+    expect(long.map((m) => m.length)).toEqual([12, 12, 12]);
+    expect(long[0]).toEqual(long[1]);
   });
 
   it("is empty without data", () => {

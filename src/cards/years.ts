@@ -85,6 +85,23 @@ export function byYear(columns: Point[][], now = Date.now()): Year[] {
   return years;
 }
 
+/**
+ * The months to show for a year. Every year gets as many lines as the longest one, so that the
+ * card keeps its height, and its place on the page, when another year is chosen. The lines added
+ * are the months after it, or before it once December is reached.
+ */
+export function linesOf(year: Year, all: Year[]): Month[] {
+  const lines = [...year.months];
+  const wanted = Math.max(...all.map((y) => y.months.length));
+  const none = (month: number): Month => ({ month, values: year.total.map(() => undefined) });
+  while (lines.length < wanted) {
+    const last = lines.at(-1)!.month;
+    if (last < 11) lines.push(none(last + 1));
+    else lines.unshift(none(lines[0].month - 1));
+  }
+  return lines;
+}
+
 /** All years as a table for a spreadsheet, with a line for each month. */
 export function csvOf(years: Year[], names: string[]): string {
   const cell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
@@ -257,10 +274,10 @@ export class IridiaYears extends LoadingCard<Config> {
           </tr>
         </thead>
         <tbody>
-          ${year.months.map((m) => {
+          ${linesOf(year, this.found!).map((m) => {
             const open = year.year === now.getFullYear() && m.month === now.getMonth();
             const part = Math.max(0, ((m.values[0] ?? 0) / top) * 100);
-            return html`<tr>
+            return html`<tr class=${m.values.some((v) => v !== undefined) || open ? "" : "none"}>
               <th scope="row">
                 ${formatDay(this.hass, new Date(year.year, m.month, 15), { month: "long" })}${
                   open ? html`<small>so far</small>` : nothing
@@ -385,6 +402,12 @@ export class IridiaYears extends LoadingCard<Config> {
       }
       tbody tr {
         border-top: 1px solid color-mix(in srgb, var(--ir-ink) 9%, transparent);
+      }
+      tbody tr.none {
+        color: var(--ir-soft);
+      }
+      tbody th {
+        white-space: nowrap;
       }
       tfoot tr {
         border-top: 1px solid color-mix(in srgb, var(--ir-ink) 45%, transparent);
